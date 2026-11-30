@@ -241,7 +241,7 @@ function defaultProgram(){
   return buildProgram(pr.goal||'both',pr.level||'novice',nd);
 }
 function defaultState(){
-  return {v:1,updated:0,rest:90,perWeek:3,targetWeight:'',sel:'',program:defaultProgram(),sessions:[],body:[],comp:[],acts:[],theme:'light',seeded:false,cm:'w',progV:0,notes:{},tm:{speed:5.5,inc:6,type:'tapis',level:'mod'},summary:null,moves:{},over:{},fix:{},pin:{},tt:[1,3],reviewSeen:'',deloadWeek:'',deloadAsked:'',renewAsked:'',profile:{name:'',goal:'both',level:'novice',height:'',injuries:''},onboarded:false,lastBackup:0,phase:'prog',rest1:60,rest2:120,cardioMin:30,extras:{},plan:{weeks:8,start:ymd(new Date()),days:[0,2,4]},draft:null};
+  return {v:1,updated:0,rest:90,perWeek:3,targetWeight:'',sel:'',program:defaultProgram(),sessions:[],body:[],comp:[],acts:[],theme:'light',seeded:false,cm:'w',progV:0,notes:{},tm:{speed:5.5,inc:6,type:'tapis',level:'mod'},summary:null,moves:{},over:{},fix:{},pin:{},tt:[1,3],beepMode:'soft',reviewSeen:'',deloadWeek:'',deloadAsked:'',renewAsked:'',profile:{name:'',goal:'both',level:'novice',height:'',injuries:''},onboarded:false,lastBackup:0,phase:'prog',rest1:60,rest2:120,cardioMin:30,extras:{},plan:{weeks:8,start:ymd(new Date()),days:[0,2,4]},draft:null};
 }
 var SEED_ROWS=[];
 function ensureSeed(){
@@ -405,7 +405,7 @@ async function initStore(){
 }
 
 /* ---------- historique ---------- */
-var STACK={'tirage vertical':[5,12,19,26,33,40,47,57,67,77,87,97,107,117,127],'leg curl assis':[5,12,19,26,33,40,47,57,67,77,87,97,107,117,127],'rowing machine':[5,15,25,35,45,55,65,75,85,95,105,115,125,135,145],'développé épaules machine':[5,10,15,20,25,30,35,40,45,50,55,60,65,70,75],'élévations latérales haltères':[2,4,6,8,10,12,14,16,18,20,22,24,26,28,30],'élévations latérales machine':[2,4,6,8,10,12,14,16,18,20,22,24,26,28,30],'extension triceps poulie':[2.5,5,7.5,10,12.5,15,17.5,21,24.5,28,31.5,35,38.5,42,45.5]};
+var STACK={'tirage vertical':[5,12,19,26,33,40,47,57,67,77,87,97,107,117,127],'leg curl assis':[5,12,19,26,33,40,47,54,61,68,75,82,89,96,103,110,117,124,131,138],'pec deck':[5,12,19,26,33,40,47,54,61,68,75,82,89,96,103,110,117,124,131,138],'abducteurs machine':[5,12,19,26,33,40,47,54,61,68,75,82,89,96,103,110,117,124,131,138],'adducteurs machine':[5,12,19,26,33,40,47,54,61,68,75,82,89,96,103,110,117,124,131,138],'rowing machine':[5,15,25,35,45,55,65,75,85,95,105,115,125,135,145],'développé épaules machine':[5,10,15,20,25,30,35,40,45,50,55,60,65,70,75],'élévations latérales haltères':[2,4,6,8,10,12,14,16,18,20,22,24,26,28,30],'élévations latérales machine':[2,4,6,8,10,12,14,16,18,20,22,24,26,28,30],'extension triceps poulie':[2.5,5,7.5,10,12.5,15,17.5,21,24.5,28,31.5,35,38.5,42,45.5]};
 function stackOf(name){return STACK[norm(name)]||null;}
 function nextUp(name,w){var st=stackOf(name); if(!st) return w+2.5; for(var i=0;i<st.length;i++){ if(st[i]>w+0.01) return st[i]; } return st[st.length-1];}
 function nextDown(name,w){var st=stackOf(name); if(!st) return w-2.5; for(var i=st.length-1;i>=0;i--){ if(st[i]<w-0.01) return st[i]; } return st[0];}
@@ -564,6 +564,18 @@ function makeBeepWav(sec){
 }
 function scheduleBeep(sec){
   cancelBeep();
+  if((S.beepMode||'soft')==='soft'){
+    audioUnlock();
+    if(actx){
+      if(actx.state==='running'){ webBeep(sec); return; }
+      /* si le son doux est bloqué par le téléphone, on bascule sur le son fort pour qu'il sonne quand même */
+      try{ actx.resume().then(function(){ if(actx.state==='running') webBeep(sec); else loudBeep(sec); },function(){ loudBeep(sec); }); }catch(e){ loudBeep(sec); }
+      return;
+    }
+  }
+  loudBeep(sec);
+}
+function loudBeep(sec){
   var ok=false;
   try{
     beepUrl=URL.createObjectURL(makeBeepWav(sec)); beepAudio=beepAudio||new Audio(); beepAudio.src=beepUrl; beepAudio.volume=0.6;
@@ -1144,7 +1156,7 @@ function viewProg(){
   h+='<details class="sec" data-sec="mach"'+(openSec.mach?' open':'')+'><summary>🛠️ Mes machines</summary>';
   h+='<div class="card"><p class="small muted" style="margin:0 0 10px">Touche celles que ta salle n’a pas : je les remplace automatiquement.</p><div class="seg">'+Object.keys(ALT).map(function(k){var off=!!nmach()[k], nm0=k.charAt(0).toUpperCase()+k.slice(1);return '<button class="sm'+(off?' danger':'')+'" data-act="machToggle" data-k="'+esc(k)+'">'+(off?'✗ ':'✓ ')+esc(nm0)+'</button>';}).join('')+'</div></div>';
   h+='</details>';
-  h+='<div class="card"><h2 style="margin-top:0">Repos</h2><div class="two"><div><label class="f">Entre les séries</label><select data-rs="rest1">'+[30,45,60,90,120].map(function(n){return '<option value="'+n+'"'+((S.rest1||60)===n?' selected':'')+'>'+restTxt(n)+'</option>';}).join('')+'</select></div><div><label class="f">Entre les exercices</label><select data-rs="rest2">'+[90,120,150,180].map(function(n){return '<option value="'+n+'"'+((S.rest2||120)===n?' selected':'')+'>'+restTxt(n)+'</option>';}).join('')+'</select></div></div></div>';
+  h+='<div class="card"><h2 style="margin-top:0">Repos</h2><div class="two"><div><label class="f">Entre les séries</label><select data-rs="rest1">'+[30,45,60,90,120].map(function(n){return '<option value="'+n+'"'+((S.rest1||60)===n?' selected':'')+'>'+restTxt(n)+'</option>';}).join('')+'</select></div><div><label class="f">Entre les exercices</label><select data-rs="rest2">'+[90,120,150,180].map(function(n){return '<option value="'+n+'"'+((S.rest2||120)===n?' selected':'')+'>'+restTxt(n)+'</option>';}).join('')+'</select></div></div><label class="f" style="margin-top:10px">Bips du chrono</label><select data-bm="1"><option value="soft"'+((S.beepMode||'soft')==='soft'?' selected':'')+'>Doux : ne coupent pas ma musique</option><option value="loud"'+(S.beepMode==='loud'?' selected':'')+'>Forts : marchent même écran éteint (peuvent couper la musique)</option></select></div>';
   h+='<details class="sec" data-sec="prog"'+(openSec.prog?' open':'')+'><summary>📋 Mon programme</summary>';
   h+='<div class="card"><h2 style="margin-top:0">Durée et jours</h2><div class="two"><div><label class="f">Durée</label><select data-pls="weeks">'+[4,8,12,16].map(function(n){return '<option value="'+n+'"'+(pl.weeks===n?' selected':'')+'>'+n+' semaines</option>';}).join('')+'</select></div>'+
     (S.phase==='calib'?'':'<div><label class="f">Début</label><input type="date" data-pls="start" value="'+esc(pl.start)+'"></div>')+'</div>'+
@@ -1930,6 +1942,7 @@ document.addEventListener('change',function(ev){
     fr.readAsText(t.files[0]); return;
   }
   if(t.dataset.rs){S[t.dataset.rs]=parseInt(t.value,10)||60;save();}
+  if(t.dataset.bm){S.beepMode=t.value;save();}
   else if(t.dataset.tmt&&S.draft&&S.draft.tm){S.draft.tm[t.dataset.tmt]=t.value;save();render();}
   else if(t.dataset.prs){S.profile[t.dataset.prs]=t.value;save();render();}
   else if(t.dataset.pls){
