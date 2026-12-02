@@ -1555,7 +1555,7 @@ function viewCal(){
       } else inner+=((S.acts||[]).some(function(x){return x.date===k;})?'':'<div class="muted small">Repos 😴</div>')+(k>=today?'<button class="sm ghost" data-act="calAdd" data-date="'+k+'" style="margin:6px 6px 0 0">＋ Séance</button>':'');
     }
     (S.acts||[]).filter(function(x){return x.date===k;}).forEach(function(x){
-      inner+='<div class="row between" style="margin-top:6px"><div class="ok b">🏓 '+esc(x.name)+' · '+(x.est?'≈ ':'')+actKcal(x)+' kcal</div><button class="sm ghost danger" data-act="actDel" data-id="'+x.id+'">✕</button></div>';
+      inner+='<div class="row between" style="margin-top:6px"><div class="ok b">🏓 '+esc(String(x.name).replace(/\s*[·\-–(]?\s*\d+\s*(min|mn|minutes)\b\)?/ig,'').trim()||'Activité')+' · '+(x.est?'≈ ':'')+actKcal(x)+' kcal</div><button class="sm ghost danger" data-act="actDel" data-id="'+x.id+'">✕</button></div>';
     });
     if(calAct===k){
       var lastA=(S.acts||[])[(S.acts||[]).length-1];
