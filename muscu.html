@@ -693,7 +693,7 @@ function viewToday(){
   var doneTk=tk&&(agoTxt(lastTime(tk))==='aujourd’hui'||(S.sessions.length&&S.sessions[S.sessions.length-1].day===tk&&(Date.now()-lastTime(tk))<2.5*86400000)), nd=calib?(nextCalibKey()||nextDay()):((tk&&S.program[tk]&&!doneTk)?tk:nextDay()), p=S.program[nd];
   if(!p) return h;
   var pi=planInfo(), cm=coachMsg(), top;
-  if(!calib){ h+=reviewCard()+cycleCard(pi); }
+  if(!calib){ h+=reviewCard()+kcalCard()+cycleCard(pi); }
   if(calib){
     var c=calibStats();
     top='<div class="row between small"><span class="muted">🔎 Phase test</span><span class="muted">'+c.done+' / '+c.total+' machines</span></div><div class="bar"><i style="width:'+(c.total?Math.round(c.done/c.total*100):0)+'%"></i></div>';
@@ -1410,6 +1410,25 @@ function weightBefore(t){
   (S.body||[]).concat(S.comp||[]).forEach(function(e){ if(!e||e.w==null) return; var d=new Date(e.date+'T12:00:00').getTime(); if(d<t&&d>bt){bt=d;best=+e.w;} });
   return best;
 }
+function kcalWeeks(){
+  var W={}; function g(k){return W[k]||(W[k]={m:0,t:0});}
+  S.sessions.forEach(function(se){ g(ymd(weekStartOf(new Date(se.date)))).m+=(+se.kcal||0); });
+  (S.acts||[]).forEach(function(x){ g(ymd(weekStartOf(parseYmd(x.date)))).t+=actKcal(x); });
+  return W;
+}
+function kcalCard(){
+  var W=kcalWeeks(), cur=ymd(weekStartOf(new Date())), ks=Object.keys(W);
+  if(!ks.length) return '';
+  var c=W[cur]||{m:0,t:0}, tot=Math.round(c.m+c.t);
+  var past=ks.filter(function(k){return k<cur;}), sum=0;
+  past.forEach(function(k){sum+=W[k].m+W[k].t;});
+  var avg=past.length?Math.round(sum/past.length):null;
+  function nb(v){return String(v).replace(/\B(?=(\d{3})+(?!\d))/g,' ');}
+  return '<div class="card" style="border:2px solid var(--accent);text-align:center"><div class="muted small">🔥 Calories dépensées cette semaine</div>'+
+    '<div style="font-size:44px;font-weight:800;line-height:1.1;margin:6px 0">'+nb(tot)+' <span style="font-size:20px">kcal</span></div>'+
+    '<div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><span class="pill">🏋️ Muscu : <b>'+nb(Math.round(c.m))+'</b></span><span class="pill">🏓 Tennis de table : <b>'+nb(Math.round(c.t))+'</b></span></div>'+
+    '<div class="small muted" style="margin-top:10px">'+(avg===null?'Moyenne par semaine : visible dès la fin de ta première semaine.':'Moyenne par semaine : <b style="color:var(--text)">'+nb(avg)+' kcal</b> (sur '+past.length+' semaine'+(past.length>1?'s':'')+' terminée'+(past.length>1?'s':'')+')')+'</div></div>';
+}
 function reviewCard(){
   if(!S.sessions.length||S.phase==='calib') return '';
   var cws=weekStart(), pws=addDays(cws,-7), a=pws.getTime(), b=cws.getTime(), key=ymd(pws);
@@ -1591,7 +1610,7 @@ function viewProgress(){
   S.sessions.forEach(function(se){ if(new Date(se.date).getTime()>=ws0) wk++; });
   var goal=num(S.perWeek)||3;
   function bar(pct,col){pct=Math.max(0,Math.min(100,pct));return '<div style="height:12px;border-radius:8px;background:var(--line,#2a2f3a);overflow:hidden;margin:10px 0 4px"><div style="height:100%;width:'+pct+'%;background:'+col+';border-radius:8px"></div></div>';}
-  var h='';
+  var h=kcalCard();
   /* 1. Poids */
   var ws=allWeights(), tw=num(S.targetWeight);
   if(ws.length){
