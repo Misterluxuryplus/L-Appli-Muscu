@@ -1560,7 +1560,8 @@ function viewCal(){
     if(calAct===k){
       var lastA=(S.acts||[])[(S.acts||[]).length-1];
       inner+='<div style="margin-top:8px"><label class="f">Activité</label><input id="actName" value="'+esc(lastA?lastA.name:'Tennis de table')+'">'+
-             '<div class="two" style="margin-top:8px"><div><label class="f">Durée (min)</label><input id="actMin" inputmode="numeric" value="'+(lastA?lastA.min:90)+'"></div><div><label class="f">Calories</label><input id="actKcal" inputmode="numeric" placeholder="vide = estimation"></div></div>'+
+             '<div style="margin-top:8px"><label class="f">Calories (affichées par ta montre)</label><input id="actKcal" inputmode="numeric" placeholder="ex : 700" style="font-size:24px;font-weight:700"></div>'+
+             '<div style="margin-top:8px"><label class="f">Durée en minutes (facultatif : seulement si tu n’as pas les calories)</label><input id="actMin" inputmode="numeric" placeholder="ex : 90"></div>'+
              '<div class="row" style="margin-top:8px"><button class="sm primary" data-act="actOk" data-date="'+k+'">Ajouter</button><button class="sm ghost" data-act="actCancel">✕</button></div></div>';
     } else inner+='<button class="sm ghost" data-act="actAdd" data-date="'+k+'" style="margin:6px 6px 0 0">＋ Activité</button>';
     var gk=key||(ds[0]&&ds[0].day), gcol=(gk&&S.program[gk])?sCol(S.program[gk].name):'';
@@ -1894,7 +1895,7 @@ document.addEventListener('click',function(ev){
   else if(a==='actDel'){S.acts=(S.acts||[]).filter(function(x){return x.id!==t.dataset.id;});save();render();}
   else if(a==='actOk'){
     var an=($('#actName').value||'').trim()||'Activité', am=parseInt($('#actMin').value,10)||0, ak2=parseFloat(String($('#actKcal').value||'').replace(',','.'));
-    if(am<=0){toast('Indique la durée en minutes.');return;}
+    if(!(ak2>0)&&am<=0){toast('Indique les calories de ta montre (ou la durée).');return;}
     var est=!(ak2>0);
     S.acts=S.acts||[]; S.acts.push({id:uid(),date:t.dataset.date,name:an,min:am,kcal:est?actEstimate(am):Math.round(ak2),est:est});
     calAct=null;save();render();toast('Activité ajoutée ✅');
