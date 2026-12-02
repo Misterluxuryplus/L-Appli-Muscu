@@ -274,6 +274,10 @@ function ensureSeed(){
     if(S.program&&S.program.SHORT){ S.program.SHORT.name='Séance express (corps entier)'; S.program.SHORT.note='Séance courte quand tu manques de temps : 4 exercices, 3 séries chacun, sans cardio (environ 30 min).'; if(S.program.SHORT.ex) S.program.SHORT.ex.forEach(function(e){ e.sets=3; }); }
     S.progV=9; changed=true;
   }
+  if((S.progV||0)<10){
+    try{ var t10=ymd(new Date()); Object.keys(S.over||{}).forEach(function(k9){ if(k9>=t10) delete S.over[k9]; }); }catch(e){}
+    S.progV=10; changed=true;
+  }
   if(!S.plan||!S.plan.start){ S.plan=Object.assign({weeks:8,days:[0,2,4]},S.plan||{}); S.plan.start=ymd(new Date()); changed=true; }
   if(S.seeded) return changed;
   S.comp=SEED_ROWS.map(function(r){return {id:uid(),date:r[0],w:r[1],fat:r[2],pct:r[3],mus:r[4],abd:r[5],visc:r[6]};});
@@ -560,7 +564,7 @@ function doBackup(kind){
   bkCopy(txt,kind);
 }
 var restLab='Repos', showExp=false, actx=null, beepNodes=[];
-function audioUnlock(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();}catch(e){}}
+function audioUnlock(){if(S.beepMode==='vib')return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();}catch(e){}}
 var beepAudio=null, beepUrl=null;
 function cancelBeep(){beepNodes.forEach(function(o){try{o.stop(0);}catch(e){}});beepNodes=[];try{if(beepAudio)beepAudio.pause();if(beepUrl){URL.revokeObjectURL(beepUrl);beepUrl=null;}}catch(e){}}
 function beepPlan(sec){var p=[]; for(var i=5;i>=1;i--){ if(sec-i>=0) p.push({t:sec-i,l:0.12}); } p.push({t:sec,l:0.45}); return p;}
@@ -578,6 +582,7 @@ function makeBeepWav(sec){
 }
 function scheduleBeep(sec){
   cancelBeep();
+  if(S.beepMode==='vib') return;
   if((S.beepMode||'soft')==='soft'){
     audioUnlock();
     if(actx){
@@ -611,9 +616,12 @@ function webBeep(sec){
 }
 function startRest(sec,lab){audioUnlock();restTot=sec||60;restEnd=Date.now()+(sec||60)*1000;restLab=lab||'Repos';scheduleBeep(sec||60);updateRest();}
 function restTxt(x){return x%60===0?(x/60)+' min':(x<60?x+' s':Math.floor(x/60)+' min '+(x%60)+' s');}
+var lastVib=-1;
 function updateRest(){
   var bar=$('#rest');
   var left=Math.ceil((restEnd-Date.now())/1000);
+  if(restEnd&&S.beepMode==='vib'&&left>=1&&left<=5&&left!==lastVib){ lastVib=left; try{if(navigator.vibrate)navigator.vibrate(90);}catch(e){} }
+  if(!restEnd||left>5) lastVib=-1;
   if(restEnd && left<=0){
     restEnd=0;
     try{if(navigator.vibrate)navigator.vibrate([200,100,200,100,200,100,200,100,200]);}catch(e){}
@@ -1170,7 +1178,7 @@ function viewProg(){
   h+='<details class="sec" data-sec="mach"'+(openSec.mach?' open':'')+'><summary>🛠️ Mes machines</summary>';
   h+='<div class="card"><p class="small muted" style="margin:0 0 10px">Touche celles que ta salle n’a pas : je les remplace automatiquement.</p><div class="seg">'+Object.keys(ALT).map(function(k){var off=!!nmach()[k], nm0=k.charAt(0).toUpperCase()+k.slice(1);return '<button class="sm'+(off?' danger':'')+'" data-act="machToggle" data-k="'+esc(k)+'">'+(off?'✗ ':'✓ ')+esc(nm0)+'</button>';}).join('')+'</div></div>';
   h+='</details>';
-  h+='<div class="card"><h2 style="margin-top:0">Repos</h2><div class="two"><div><label class="f">Entre les séries</label><select data-rs="rest1">'+[30,45,60,90,120].map(function(n){return '<option value="'+n+'"'+((S.rest1||60)===n?' selected':'')+'>'+restTxt(n)+'</option>';}).join('')+'</select></div><div><label class="f">Entre les exercices</label><select data-rs="rest2">'+[90,120,150,180].map(function(n){return '<option value="'+n+'"'+((S.rest2||120)===n?' selected':'')+'>'+restTxt(n)+'</option>';}).join('')+'</select></div></div><label class="f" style="margin-top:10px">Apparence</label><select data-th="1"><option value="light"'+(S.theme!=='dark'?' selected':'')+'>Clair</option><option value="dark"'+(S.theme==='dark'?' selected':'')+'>Sombre</option></select><label class="f" style="margin-top:10px">Bips du chrono</label><select data-bm="1"><option value="soft"'+((S.beepMode||'soft')==='soft'?' selected':'')+'>Doux : ne coupent pas ma musique</option><option value="loud"'+(S.beepMode==='loud'?' selected':'')+'>Forts : marchent même écran éteint (peuvent couper la musique)</option></select></div>';
+  h+='<div class="card"><h2 style="margin-top:0">Repos</h2><div class="two"><div><label class="f">Entre les séries</label><select data-rs="rest1">'+[30,45,60,90,120].map(function(n){return '<option value="'+n+'"'+((S.rest1||60)===n?' selected':'')+'>'+restTxt(n)+'</option>';}).join('')+'</select></div><div><label class="f">Entre les exercices</label><select data-rs="rest2">'+[90,120,150,180].map(function(n){return '<option value="'+n+'"'+((S.rest2||120)===n?' selected':'')+'>'+restTxt(n)+'</option>';}).join('')+'</select></div></div><label class="f" style="margin-top:10px">Apparence</label><select data-th="1"><option value="light"'+(S.theme!=='dark'?' selected':'')+'>Clair</option><option value="dark"'+(S.theme==='dark'?' selected':'')+'>Sombre</option></select><label class="f" style="margin-top:10px">Bips du chrono</label><select data-bm="1"><option value="soft"'+((S.beepMode||'soft')==='soft'?' selected':'')+'>Doux : ne coupent pas ma musique</option><option value="loud"'+(S.beepMode==='loud'?' selected':'')+'>Forts : marchent même écran éteint (peuvent couper la musique)</option><option value="vib"'+(S.beepMode==='vib'?' selected':'')+'>Vibrations seules : aucun son, la musique ne coupe jamais</option></select></div>';
   h+='<details class="sec" data-sec="prog"'+(openSec.prog?' open':'')+'><summary>📋 Mon programme</summary>';
   h+='<div class="card"><h2 style="margin-top:0">Durée et jours</h2><div class="two"><div><label class="f">Durée</label><select data-pls="weeks">'+[4,8,12,16].map(function(n){return '<option value="'+n+'"'+(pl.weeks===n?' selected':'')+'>'+n+' semaines</option>';}).join('')+'</select></div>'+
     (S.phase==='calib'?'':'<div><label class="f">Début</label><input type="date" data-pls="start" value="'+esc(pl.start)+'"></div>')+'</div>'+
@@ -1220,8 +1228,18 @@ function plannedMap(){
   var pl=S.plan, out={};
   if(!pl||!pl.start||S.phase==='calib'){ var ex0=S.extras||{}; Object.keys(ex0).forEach(function(d0){out[d0]=ex0[d0];}); return out; }
   var keys=progKeys(), n=0, d=parseYmd(pl.start), end=addDays(d,(pl.weeks||8)*7);
+  var tdy=ymd(new Date()), lastIdx=-1, m2=0, doneToday=null, qq;
+  for(qq=S.sessions.length-1;qq>=0;qq--){ var li=keys.indexOf(S.sessions[qq].day); if(li>=0){ lastIdx=li; break; } }
+  S.sessions.forEach(function(se){ if(ymd(new Date(se.date))===tdy && keys.indexOf(se.day)>=0) doneToday=se.day; });
   for(;d<end;d=addDays(d,1)){
-    if((pl.days||[]).indexOf((d.getDay()+6)%7)>=0){ out[ymd(d)]=keys[n%keys.length]; n++; }
+    if((pl.days||[]).indexOf((d.getDay()+6)%7)>=0){
+      var dk0=ymd(d);
+      if(lastIdx>=0 && dk0>=tdy){
+        if(dk0===tdy && doneToday){ out[dk0]=doneToday; }
+        else { out[dk0]=keys[(lastIdx+1+m2)%keys.length]; m2++; }
+      } else out[dk0]=keys[n%keys.length];
+      n++;
+    }
   }
   var mv=S.moves||{};
   Object.keys(mv).forEach(function(o){ if(out[o]){ var k=out[o]; delete out[o]; if(mv[o]) out[mv[o]]=k; } });
@@ -1747,6 +1765,7 @@ function finishSession(){
   var vol=0, pvol=0; logs.forEach(function(l){l.sets.forEach(function(x){vol+=x.w*x.r;});});
   for(var qi=S.sessions.length-1;qi>=0;qi--){ if(S.sessions[qi].day===d.day){ S.sessions[qi].logs.forEach(function(l){l.sets.forEach(function(x){pvol+=x.w*x.r;});}); break; } }
   S.sessions.push({id:uid(),date:d.start,day:d.day,logs:logs,kcal:tt.total,kcalGym:tt.g,kcalTm:tt.t,cardio:d.tm?d.tm.type:'tapis',prs:prs});
+  try{ Object.keys(S.over||{}).forEach(function(k9){ if(k9>=todayK) delete S.over[k9]; }); reflowDates([todayK]); }catch(e){}
   if(d.tm){S.tm.type=d.tm.type||'tapis';}
   var celeb=maybeFinishCalib(), cn='';
   if(celeb) cn='🎉 Toutes tes charges sont trouvées ! Ton programme de '+S.plan.weeks+' semaines démarre le '+fmtDate(S.plan.start);
