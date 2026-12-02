@@ -270,6 +270,10 @@ function ensureSeed(){
         else if(e.name==='Curl biceps machine'){ e.name='Curl pupitre barre EZ'; } }); });
     S.progV=8; changed=true;
   }
+  if((S.progV||0)<9){
+    if(S.program&&S.program.SHORT){ S.program.SHORT.name='Séance express (corps entier)'; S.program.SHORT.note='Séance courte quand tu manques de temps : 4 exercices, 3 séries chacun, sans cardio (environ 30 min).'; if(S.program.SHORT.ex) S.program.SHORT.ex.forEach(function(e){ e.sets=3; }); }
+    S.progV=9; changed=true;
+  }
   if(!S.plan||!S.plan.start){ S.plan=Object.assign({weeks:8,days:[0,2,4]},S.plan||{}); S.plan.start=ymd(new Date()); changed=true; }
   if(S.seeded) return changed;
   S.comp=SEED_ROWS.map(function(r){return {id:uid(),date:r[0],w:r[1],fat:r[2],pct:r[3],mus:r[4],abd:r[5],visc:r[6]};});
@@ -443,7 +447,7 @@ function bestBefore(name){
 }
 function progKeys(){return Object.keys(S.program).filter(function(k){return k!=='BONUS'&&k!=='SHORT';});}
 function ensureBonus(){
-  if(S.program&&!S.program.SHORT) S.program.SHORT={name:'Séance express (corps entier, 30 min)',note:'Séance courte quand tu manques de temps : 4 exercices, 2 séries chacun, puis 15 min de tapis.',ex:[ex('Presse à cuisses',2,'10-12'),ex('Développé couché Smith machine',2,'10-12'),ex('Tirage vertical',2,'10-12'),ex('Relevé de genoux chaise romaine',2,'10-15')]};
+  if(S.program&&!S.program.SHORT) S.program.SHORT={name:'Séance express (corps entier)',note:'Séance courte quand tu manques de temps : 4 exercices, 3 séries chacun, sans cardio (environ 30 min).',ex:[ex('Presse à cuisses',3,'10-12'),ex('Développé couché Smith machine',3,'10-12'),ex('Tirage vertical',3,'10-12'),ex('Relevé de genoux chaise romaine',3,'10-15')]};
   if(S.program&&!S.program.BONUS) S.program.BONUS={name:'Séance Bonus (bras, épaules, abdos)',note:'Séance légère en plus : 2 séries par exercice. Finis par le cardio.',ex:[ex('Curl pupitre barre EZ',2,'12-15'),ex('Extension triceps poulie',2,'12-15'),ex('Élévations latérales machine',2,'15'),ex('Relevé de genoux chaise romaine',2,'10-15')]};
 }
 function lastTime(k){var t=0;S.sessions.forEach(function(x){if(x.day===k){var d=new Date(x.date).getTime();if(d>t)t=d;}});return t;}
@@ -678,7 +682,7 @@ function viewToday(){
        (homeMove===mk?homeMovePick(mk):'<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="sm primary" data-act="start" data-day="'+mkey+'">Maintenant</button><button class="sm" data-act="missTom" data-date="'+mk+'">📅 Décaler (auto)</button><button class="sm" data-act="homeMove" data-date="'+mk+'">✋ Choisir un jour</button></div>')+
        (ml.length>1?'<p class="small muted" style="margin:8px 0 0">+ '+(ml.length-1)+' autre(s) dans le Planning</p>':'')+'</div>';
   }
-  var doneTk=tk&&agoTxt(lastTime(tk))==='aujourd’hui', nd=calib?(nextCalibKey()||nextDay()):((tk&&S.program[tk]&&!doneTk)?tk:nextDay()), p=S.program[nd];
+  var doneTk=tk&&(agoTxt(lastTime(tk))==='aujourd’hui'||(S.sessions.length&&S.sessions[S.sessions.length-1].day===tk&&(Date.now()-lastTime(tk))<2.5*86400000)), nd=calib?(nextCalibKey()||nextDay()):((tk&&S.program[tk]&&!doneTk)?tk:nextDay()), p=S.program[nd];
   if(!p) return h;
   var pi=planInfo(), cm=coachMsg(), top;
   if(!calib){ h+=reviewCard()+cycleCard(pi); }
@@ -701,8 +705,8 @@ function viewToday(){
     var q=S.program[k], sc=sessionCalib(k);
     rows+=row(q.name,(calib?(sc.done>=sc.total?'✓ testée':sc.done+' / '+sc.total+' machines'):q.ex.length+' exercices · dernière fois : '+agoTxt(lastTime(k))),k,sIc(q.name));
   });
-  if(!calib&&S.program.SHORT) rows+=row('Séance express','Pas le temps ? 4 exercices + 15 min de tapis (≈ 30 min)','SHORT','⏱️ ');
   if(!calib&&S.program.BONUS) rows+=row('Séance bonus','Séance légère en plus : bras, épaules, abdos','BONUS','➕ ');
+  if(!calib&&S.program.SHORT) h+='<button class="full" style="margin-top:14px;padding:14px" data-act="start" data-day="SHORT">⏱️ Pas le temps ? Séance express (≈ 30 min, sans cardio)</button>';
   if(rows) h+='<details class="sec" data-sec="oth"'+(openSec.oth?' open':'')+' style="margin-top:14px"><summary>Faire une autre séance</summary><div class="card" style="padding:4px 14px 8px">'+rows+'</div></details>';
   h+='<p class="small" style="text-align:center;margin-top:14px"><a href="#" data-act="tab" data-tab="guide" style="color:var(--accent2)">📘 Comment trouver ses charges ?</a></p>';
   return h;
@@ -1056,7 +1060,7 @@ function platesTxt(total){
   if(!(side>0)) return '';
   P.forEach(function(x){while(rest>=x-0.001){out.push(x);rest=Math.round((rest-x)*100)/100;}});
   if(rest>0.01) return '';
-  return out.map(function(x){return fmt(x);}).join(' + ')+' de chaque côté';
+  return out.map(function(x){return String(x).replace('.',',');}).join(' + ')+' de chaque côté';
 }
 function plateLine(e,i){
   if(!PLATE[norm(e.name)]) return '';
@@ -1717,7 +1721,7 @@ function startSession(day){
     var w0=info?(deload?(stackOf(e.name)?snapW(e.name,info.suggW*0.9):Math.max(2.5,Math.round(info.suggW*0.9/2.5)*2.5)):info.suggW):'';
     for(var i=0;i<n;i++) sets.push({w:(info&&w0>0)?String(w0).replace('.',','):'',r:'',done:false});
     return {name:e.name,target:e.sets+'×'+e.reps,info:info,sets:sets};
-  }),tm:{min:(day==='SHORT'?15:(S.cardioMin||30)),kcal:'',type:S.tm.type||'tapis'},gym:''};
+  }),tm:{min:(day==='SHORT'?0:(S.cardioMin||30)),kcal:'',type:S.tm.type||'tapis'},gym:''};
   save(); render(); window.scrollTo(0,0);
 }
 function finishSession(){
