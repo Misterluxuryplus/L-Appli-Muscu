@@ -1234,11 +1234,14 @@ function plannedMap(){
   var tdy=ymd(new Date()), lastIdx=-1, m2=0, doneToday=null, qq;
   for(qq=S.sessions.length-1;qq>=0;qq--){ var li=keys.indexOf(S.sessions[qq].day); if(li>=0){ lastIdx=li; break; } }
   S.sessions.forEach(function(se){ if(ymd(new Date(se.date))===tdy && keys.indexOf(se.day)>=0) doneToday=se.day; });
+  var exD=Object.keys(S.extras||{}).filter(function(k){return k>=tdy;}).sort();
   for(;d<end;d=addDays(d,1)){
     if((pl.days||[]).indexOf((d.getDay()+6)%7)>=0){
       var dk0=ymd(d);
       if(lastIdx>=0 && dk0>=tdy){
+        while(exD.length && exD[0]<=dk0){ var ek=exD.shift(), ei=keys.indexOf((S.extras||{})[ek]); if(ei>=0){ lastIdx=ei; m2=0; } }
         if(dk0===tdy && doneToday){ out[dk0]=doneToday; }
+        else if((S.extras||{})[dk0] && keys.indexOf(S.extras[dk0])>=0){ out[dk0]=S.extras[dk0]; }
         else { out[dk0]=keys[(lastIdx+1+m2)%keys.length]; m2++; }
       } else out[dk0]=keys[n%keys.length];
       n++;
@@ -1552,7 +1555,7 @@ function viewCal(){
       } else inner+=((S.acts||[]).some(function(x){return x.date===k;})?'':'<div class="muted small">Repos 😴</div>')+(k>=today?'<button class="sm ghost" data-act="calAdd" data-date="'+k+'" style="margin:6px 6px 0 0">＋ Séance</button>':'');
     }
     (S.acts||[]).filter(function(x){return x.date===k;}).forEach(function(x){
-      inner+='<div class="row between" style="margin-top:6px"><div class="ok b">🏓 '+esc(x.name)+' · '+x.min+' min · '+(x.est?'≈ ':'')+actKcal(x)+' kcal</div><button class="sm ghost danger" data-act="actDel" data-id="'+x.id+'">✕</button></div>';
+      inner+='<div class="row between" style="margin-top:6px"><div class="ok b">🏓 '+esc(x.name)+' · '+(x.est?'≈ ':'')+actKcal(x)+' kcal</div><button class="sm ghost danger" data-act="actDel" data-id="'+x.id+'">✕</button></div>';
     });
     if(calAct===k){
       var lastA=(S.acts||[])[(S.acts||[]).length-1];
@@ -1899,7 +1902,7 @@ document.addEventListener('click',function(ev){
   else if(a==='calAdd'){calAdd=t.dataset.date;calMove=null;render();}
   else if(a==='calAddCancel'){calAdd=null;render();}
   else if(a==='calAddOk'){
-    var ak=$('#calKey').value; S.extras[t.dataset.date]=ak; var rf4=reflowDates([t.dataset.date]); calAdd=null; save(); render(); toast('Séance ajoutée ✅'+(rf4?' Planning réorganisé automatiquement.':' à la suite de ton programme'));
+    var ak=$('#calKey').value; S.extras[t.dataset.date]=ak; Object.keys(S.over||{}).forEach(function(k9){ if(k9>=t.dataset.date) delete S.over[k9]; }); var rf4=reflowDates([t.dataset.date]); calAdd=null; save(); render(); toast('Séance ajoutée ✅'+(rf4?' Planning réorganisé automatiquement.':' à la suite de ton programme'));
   }
   else if(a==='calSkip'){moveSession(t.dataset.date,'');var rf2=reflowDates([t.dataset.date]);save();render();toast(rf2?'Séance retirée. Planning réorganisé automatiquement.':'Séance retirée du planning.');}
   else if(a==='homeMove'){homeMove=t.dataset.date;render();}
