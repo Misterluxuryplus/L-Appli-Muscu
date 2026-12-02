@@ -709,12 +709,12 @@ function viewToday(){
   /* une seule carte principale ; tout le reste est rangé dans un menu fermé */
   var others=progKeys().filter(function(k){return k!==nd;}), rows='';
   function row(name,sub,key,ic){ return '<div class="row between" style="padding:10px 0;border-top:1px solid var(--line,#e5e7eb)"><div style="min-width:0"><div class="b">'+ic+esc(name)+'</div><div class="small muted">'+sub+'</div></div><button class="sm" data-act="start" data-day="'+key+'">Commencer</button></div>'; }
-  others.forEach(function(k){
+  if(calib) others.forEach(function(k){
     var q=S.program[k], sc=sessionCalib(k);
     rows+=row(q.name,(calib?(sc.done>=sc.total?'✓ testée':sc.done+' / '+sc.total+' machines'):q.ex.length+' exercices · dernière fois : '+agoTxt(lastTime(k))),k,sIc(q.name));
   });
-  if(!calib&&S.program.BONUS) rows+=row('Séance bonus','Séance légère en plus : bras, épaules, abdos','BONUS','➕ ');
   if(!calib&&S.program.SHORT) h+='<button class="full" style="margin-top:14px;padding:14px" data-act="start" data-day="SHORT">⏱️ Pas le temps ? Séance express (≈ 30 min, sans cardio)</button>';
+  if(!calib&&S.program.BONUS) h+='<button class="full" style="margin-top:10px;padding:14px" data-act="start" data-day="BONUS">➕ Envie d’en faire plus ? Séance bonus (bras, épaules, abdos)</button>';
   if(rows) h+='<details class="sec" data-sec="oth"'+(openSec.oth?' open':'')+' style="margin-top:14px"><summary>Faire une autre séance</summary><div class="card" style="padding:4px 14px 8px">'+rows+'</div></details>';
   h+='<p class="small" style="text-align:center;margin-top:14px"><a href="#" data-act="tab" data-tab="guide" style="color:var(--accent2)">📘 Comment trouver ses charges ?</a></p>';
   return h;
@@ -1158,12 +1158,15 @@ function viewDraft(){
        howHtml(e.name,!e.info&&!testDone)+'</div>';
   });
   var T=d.tm, isTm=(T.type||'tapis')==='tapis', tt=totals(d);
+  var hideCar=(d.day==='SHORT'&&!num(T.min));
+  if(hideCar) h+='<details class="sec" data-sec="cardio"'+(openSec.cardio?' open':'')+' style="margin-top:14px"><summary>➕ Ajouter du cardio (facultatif)</summary>';
   h+='<div class="card hl"><div class="row between"><span class="b">🏃 Cardio</span><select data-tmt="type" style="width:auto;padding:7px 10px">'+Object.keys(CARDIO).map(function(k){return '<option value="'+k+'"'+(k===(T.type||'tapis')?' selected':'')+'>'+CARDIO[k].l+'</option>';}).join('')+'</select></div>';
   h+='<div class="two" style="margin-top:10px"><div><label class="f">Minutes</label><input inputmode="decimal" data-tm="min" value="'+esc(T.min)+'"></div>'+
      '<div><label class="f">Calories (machine)</label><input inputmode="decimal" data-tm="kcal" value="'+esc(T.kcal||'')+'" placeholder="à noter"></div></div>'+
      '<p class="hint">Note les calories affichées par la machine à la fin.</p>';
   h+='<div class="row between" style="margin-top:10px"><span class="small muted">Durée de la muscu (min)<br>vide = calculée toute seule</span><input inputmode="numeric" data-tm="gym" value="'+esc(d.gym)+'" placeholder="'+autoGym(d)+'" style="width:80px;text-align:center"></div>'+
      '<div class="tip" style="margin-top:10px;text-align:center"><div class="big" id="totK">'+tt.total+' kcal</div><div class="muted small" id="detK">muscu '+tt.g+' + '+tt.label+' '+tt.t+'</div><div class="muted small" id="netK">dont ≈ '+tt.net+' kcal en plus du repos</div><div class="muted small">muscu = estimation approximative</div></div></div>';
+  if(hideCar) h+='</details>';
   h+='<button class="primary full" data-act="finish" style="padding:14px">Terminer la séance</button>';
   return h;
 }
