@@ -441,7 +441,7 @@ function lastInfo(name,reps){
   /* monte si toutes les séries atteignent le haut des reps ; descend si c'est nettement trop dur
      (reps très sous le minimum) ou si ça échoue deux séances de suite ; sinon on garde */
   var bump = c.all && c.top>0;
-  var down = !bump && c.top>floor && ((c.low && mn && c.avg<mn-1) || (c.fail && prev && prev.fail && prev.top>=c.top));
+  var down = false; /* jamais de baisse automatique : le poids de départ reste au moins celui de la dernière séance */
   return {date:found.date, sets:found.sets, top:c.top, bump:bump, down:down, suggW: bump ? nextUp(name,c.top) : (down ? nextDown(name,c.top) : c.top)};
 }
 function bestBefore(name){
@@ -675,6 +675,19 @@ function extraSum(sm){
   else if(sm.n) h+='<div class="muted">Pas de record cette fois, c’est normal : vise 1 rep de plus la prochaine fois.</div>';
   return h+'</div><div style="height:6px"></div>';
 }
+function previewAll(){
+  var keys=progKeys().concat(S.program.SHORT?['SHORT']:[]).concat(S.program.BONUS?['BONUS']:[]), out='';
+  keys.forEach(function(k){
+    var p=S.program[k]; if(!p) return;
+    var rows=p.ex.map(function(e){
+      var info=lastInfo(e.name,e.reps), sets=Math.max(1,parseInt(e.sets,10)||3);
+      var w=info?(String(fmt(info.suggW))+' kg'+(info.bump?' ⬆️':'')):'<span class="muted">à trouver</span>';
+      return '<div class="row between" style="padding:8px 0;border-top:1px solid var(--line,#e5e7eb);gap:10px"><div style="min-width:0"><div class="b" style="font-size:15px">'+esc(e.name)+'</div><div class="small muted">'+sets+'×'+esc(e.reps)+'</div></div><div class="b" style="white-space:nowrap">'+w+'</div></div>';
+    }).join('');
+    out+='<details class="sec" data-sec="pv'+k+'"'+(openSec['pv'+k]?' open':'')+' style="margin-top:10px"><summary>👀 '+esc(p.name)+'</summary><div class="card" style="padding:4px 14px 8px">'+rows+'</div></details>';
+  });
+  return '<div class="muted small" style="margin:18px 0 0">Voir les exercices et mes charges</div>'+out;
+}
 function viewToday(){
   if(S.draft) return viewDraft();
   var h='', pr=S.profile||{}, calib=S.phase==='calib', pm=plannedMap(), tk=pm[ymd(new Date())];
@@ -715,6 +728,7 @@ function viewToday(){
   });
   if(!calib&&S.program.SHORT) h+='<button class="full" style="margin-top:14px;padding:14px" data-act="start" data-day="SHORT">⏱️ Pas le temps ? Séance express (≈ 30 min, sans cardio)</button>';
   if(!calib&&S.program.BONUS) h+='<button class="full" style="margin-top:10px;padding:14px" data-act="start" data-day="BONUS">➕ Envie d’en faire plus ? Séance bonus (bras, épaules, abdos)</button>';
+  if(!calib) h+=previewAll();
   if(rows) h+='<details class="sec" data-sec="oth"'+(openSec.oth?' open':'')+' style="margin-top:14px"><summary>Faire une autre séance</summary><div class="card" style="padding:4px 14px 8px">'+rows+'</div></details>';
   h+='<p class="small" style="text-align:center;margin-top:14px"><a href="#" data-act="tab" data-tab="guide" style="color:var(--accent2)">📘 Comment trouver ses charges ?</a></p>';
   return h;
