@@ -241,7 +241,7 @@ function defaultProgram(){
   return buildProgram(pr.goal||'both',pr.level||'novice',nd);
 }
 function defaultState(){
-  return {v:1,updated:0,rest:90,perWeek:3,targetWeight:'',sel:'',program:defaultProgram(),sessions:[],body:[],comp:[],acts:[],theme:'light',seeded:false,cm:'w',progV:0,notes:{},tm:{speed:5.5,inc:6,type:'tapis',level:'mod'},summary:null,moves:{},over:{},fix:{},pin:{},tt:[1,3],beepMode:'soft',reviewSeen:'',deloadWeek:'',deloadAsked:'',renewAsked:'',profile:{name:'',goal:'both',level:'novice',height:'',injuries:''},onboarded:false,lastBackup:0,phase:'prog',rest1:60,rest2:120,cardioMin:30,extras:{},plan:{weeks:8,start:ymd(new Date()),days:[0,2,4]},draft:null};
+  return {v:1,updated:0,rest:90,perWeek:3,targetWeight:'',sel:'',program:defaultProgram(),sessions:[],body:[],comp:[],acts:[],theme:'light',seeded:false,cm:'w',progV:0,notes:{},tm:{speed:5.5,inc:6,type:'tapis',level:'mod'},summary:null,moves:{},over:{},fix:{},pin:{},tt:[1,3],beepMode:'soft',reviewSeen:'',deloadWeek:'',deloadAsked:'',renewAsked:'',noMach:{},profile:{name:'',goal:'both',level:'novice',height:'',injuries:''},onboarded:false,lastBackup:0,phase:'prog',rest1:60,rest2:120,cardioMin:30,extras:{},plan:{weeks:8,start:ymd(new Date()),days:[0,2,4]},draft:null};
 }
 var SEED_ROWS=[];
 function ensureSeed(){
@@ -1097,6 +1097,7 @@ function warmLine(e,i){
 }
 function exHist(name){var key=norm(name),out=[];S.sessions.forEach(function(se){se.logs.forEach(function(l){if(norm(l.name)===key&&l.sets.length)out.push(l.sets);});});return out;}
 function extraHint(e){
+  if(BW[norm(e.name)]) return '';
   if(!e.info||e.info.bump||e.info.down) return '';
   var h=exHist(e.name); if(h.length<2) return '';
   var rg=String(e.target).match(/\u00d7\s*(\d+)(?:-(\d+))?/)||[], mn=+rg[1]||0, mx=+rg[2]||mn;
@@ -1124,12 +1125,34 @@ function adjW(e){
 }
 function firstTip(e){var a=adjW(e);return a?'<p class="tip">'+a.m+'</p>':'';}
 function tipHtml(e){
+  if(BW[norm(e.name)]){
+    var rgw=String(e.target).match(/×\s*(\d+)(?:-(\d+))?/)||[], mxw=+rgw[2]||+rgw[1]||0, lw=null;
+    e.sets.forEach(function(s){var r=parseInt(s.r,10); if(s.done&&r>0) lw=r;});
+    return (lw!=null&&mxw&&lw>=mxw)?'<p class="tip">🔥 Objectif atteint ! Pour progresser : ralentis encore la descente ou ajoute une série.</p>':'';
+  }
   var aj=adjW(e); if(aj&&aj.w&&aj.f&&aj.f!==1) return '<p class="tip">'+aj.m+'</p>';
   var rg=String(e.target).match(/×\s*(\d+)(?:-(\d+))?/)||[], mn=+rg[1]||0, mx=+rg[2]||mn, last=null;
   e.sets.forEach(function(s){var r=parseInt(s.r,10); if(s.done&&r>0) last=r;});
   if(last==null||!mn) return '';
   var t = last>mx ? '💪 Trop léger : monte d’un cran.' : last===mx ? '🔥 Haut de la fourchette : monte d’un cran si c’était facile.' : last>=mn ? '✅ Bonne charge.' : '⚠️ Trop lourd : baisse d’un cran.';
   return '<p class="tip">'+t+'</p>';
+}
+var addExOpen=false;
+function knownExNames(){
+  var seen={}, out=[];
+  function add(n){ var k=norm(n); if(!k||seen[k]) return; seen[k]=1; out.push(n.charAt(0).toUpperCase()+n.slice(1)); }
+  Object.keys(S.program).forEach(function(k){ S.program[k].ex.forEach(function(e){ add(e.name); }); });
+  Object.keys(GUIDE).forEach(add);
+  return out.sort(function(a,b){return a.localeCompare(b,'fr');});
+}
+function addExPanel(){
+  if(!addExOpen) return '<button class="full" style="margin-top:14px;padding:14px" data-act="axOpen">➕ Ajouter un exercice</button>';
+  return '<div class="card" style="margin-top:14px;border:2px solid var(--accent)"><div class="b" style="margin-bottom:8px">➕ Ajouter un exercice</div>'+
+    '<label class="f">Choisis dans la liste</label><select id="axSel"><option value="">— Un autre : je tape le nom —</option>'+knownExNames().map(function(n){return '<option>'+esc(n)+'</option>';}).join('')+'</select>'+
+    '<label class="f" style="margin-top:8px">Ou écris son nom</label><input id="axName" placeholder="ex : Curl haltères">'+
+    '<div class="two" style="margin-top:8px"><div><label class="f">Séries</label><input id="axSets" inputmode="numeric" value="3"></div><div><label class="f">Reps</label><input id="axReps" value="10-12"></div></div>'+
+    '<label style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" id="axKeep" style="width:auto;min-height:0"> <span class="small">Le garder aussi dans cette séance pour la suite</span></label>'+
+    '<div class="row" style="margin-top:10px;gap:8px"><button class="sm primary" data-act="axOk">Ajouter</button><button class="sm ghost" data-act="axCancel">Annuler</button></div></div>';
 }
 function viewDraft(){
   var d=S.draft, p=S.program[d.day]||{name:d.day,note:''};
@@ -1164,13 +1187,14 @@ function viewDraft(){
     e.sets.forEach(function(s,j){
       var ph=e.info&&e.info.sets[j]?e.info.sets[j].r:'';
       h+='<span class="n">'+(j+1)+'</span>'+
-         '<input inputmode="decimal" data-f="w" data-ex="'+i+'" data-set="'+j+'" value="'+esc(s.w)+'" placeholder="0">'+
+         '<input inputmode="decimal" data-f="w" data-ex="'+i+'" data-set="'+j+'" value="'+esc((BW[norm(e.name)]&&!num(s.w))?'':s.w)+'" placeholder="'+(BW[norm(e.name)]?'–':'0')+'">'+
          '<input inputmode="numeric" data-f="r" data-ex="'+i+'" data-set="'+j+'" value="'+esc(s.r)+'" placeholder="'+esc(ph)+'">'+
          '<button class="chk'+(s.done?' on':'')+'" data-act="done" data-ex="'+i+'" data-set="'+j+'">✓</button>';
     });
     h+='</div>'+plateLine(e,i)+(e.info?tipHtml(e)+extraHint(e):firstTip(e))+'<div class="row between" style="margin-top:8px"><span><button class="sm ghost" data-act="addset" data-ex="'+i+'">+ Série</button> '+(e.sets.length>1?'<button class="sm ghost" data-act="delset" data-ex="'+i+'">− Série</button> ':'')+'<button class="sm ghost" data-act="noMach" data-ex="'+i+'">Pas cette machine</button>'+((done===0&&variantsOf(e.name).length>1)?' <button class="sm ghost" data-act="swapEx" data-ex="'+i+'">🔄 Changer d’exercice</button>':'')+'</span><span class="small muted">'+done+'/'+e.sets.length+'</span></div>'+
        howHtml(e.name,!e.info&&!testDone)+'</div>';
   });
+  h+=addExPanel();
   var T=d.tm, isTm=(T.type||'tapis')==='tapis', tt=totals(d);
   var hideCar=(d.day==='SHORT'&&!num(T.min));
   if(hideCar) h+='<details class="sec" data-sec="cardio"'+(openSec.cardio?' open':'')+' style="margin-top:14px"><summary>➕ Ajouter du cardio (facultatif)</summary>';
@@ -1828,6 +1852,18 @@ document.addEventListener('click',function(ev){
   else if(a==='rest'){S.rest=parseInt(t.dataset.v,10);save();render();}
   else if(a==='restAdd'){ if(restEnd){restEnd+=30000;restTot=(restTot||60)+30;cancelBeep();scheduleBeep(Math.max(1,Math.ceil((restEnd-Date.now())/1000)));updateRest();} }
   else if(a==='restStop'){restEnd=0;cancelBeep();updateRest();}
+  else if(a==='axOpen'){addExOpen=true;render();}
+  else if(a==='axCancel'){addExOpen=false;render();}
+  else if(a==='axOk'){
+    var nm=($('#axName').value||'').trim()||($('#axSel').value||'').trim();
+    if(!nm){toast('Choisis un exercice ou écris son nom.');return;}
+    var ns=Math.max(1,Math.min(8,parseInt($('#axSets').value,10)||3)), rp=($('#axReps').value||'10-12').trim()||'10-12';
+    var inf5=lastInfo(nm,rp), w5=(inf5&&inf5.suggW>0)?String(inf5.suggW).replace('.',','):'', st5=[];
+    for(var q5=0;q5<ns;q5++) st5.push({w:w5,r:'',done:false});
+    S.draft.ex.push({name:nm,target:ns+'×'+rp,info:inf5,sets:st5});
+    if($('#axKeep').checked && S.program[S.draft.day]){ S.program[S.draft.day].ex.push(ex(nm,ns,rp)); }
+    addExOpen=false; save(); render(); toast('Exercice ajouté : '+nm);
+  }
   else if(a==='noMach'){
     i=+t.dataset.ex; var E3=S.draft.ex[i], old=E3.name, nn2=(function(){nmach()[norm(old)]=1;return resolveEx(old);})();
     if(nn2===old){toast('Pas d’alternative connue : renomme-la dans Profil.');save();render();}
@@ -1853,6 +1889,7 @@ document.addEventListener('click',function(ev){
     if(vl.length>1 && !E4.sets.some(function(x){return x.done;})){
       var ci=-1; vl.forEach(function(v,ix){if(norm(v)===norm(E4.name)) ci=ix;});
       var nn3=vl[(ci+1)%vl.length], rps3=String(E4.target).split('×')[1]||'8-12', inf3=lastInfo(nn3,rps3);
+      try{ var oldN=norm(E4.name), PD=S.program[S.draft.day]; if(PD&&PD.ex) PD.ex.forEach(function(pe){ if(norm(pe.name)===oldN) pe.name=nn3; }); }catch(e){}
       E4.name=nn3; E4.info=inf3; E4.rated=false; E4.advice='';
       E4.sets.forEach(function(x){x.w=(inf3&&inf3.suggW>0)?String(inf3.suggW).replace('.',','):'';});
       save();render();toast('Exercice changé : '+nn3+' — touche encore 🔄 pour voir une autre option.');
