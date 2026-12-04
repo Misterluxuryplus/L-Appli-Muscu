@@ -278,6 +278,14 @@ function ensureSeed(){
     try{ var t10=ymd(new Date()); Object.keys(S.over||{}).forEach(function(k9){ if(k9>=t10) delete S.over[k9]; }); }catch(e){}
     S.progV=10; changed=true;
   }
+  if((S.progV||0)<11){
+    /* nouveau planning fixe par semaine : on efface les anciens décalages manuels à venir, qui le contredisaient */
+    try{ var t11=ymd(new Date());
+      ['fix','pin','over'].forEach(function(n){ var o=S[n]||{}; Object.keys(o).forEach(function(k9){ if(k9>=t11) delete o[k9]; }); });
+      var mv11=S.moves||{}; Object.keys(mv11).forEach(function(k9){ if(k9>=t11||(mv11[k9]&&mv11[k9]>=t11)) delete mv11[k9]; });
+    }catch(e){}
+    S.progV=11; changed=true;
+  }
   if(!S.plan||!S.plan.start){ S.plan=Object.assign({weeks:8,days:[0,2,4]},S.plan||{}); S.plan.start=ymd(new Date()); changed=true; }
   if(S.seeded) return changed;
   S.comp=SEED_ROWS.map(function(r){return {id:uid(),date:r[0],w:r[1],fat:r[2],pct:r[3],mus:r[4],abd:r[5],visc:r[6]};});
