@@ -1666,49 +1666,91 @@ function viewOnboard(){
   return h;
 }
 
+var progTab='muscu';
+function grpOf(name){
+  var n=String(name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if(/epaule|elevation|oiseau/.test(n)) return 'epaules';
+  if(/curl|triceps|biceps|dips/.test(n)) return 'bras';
+  if(/crunch|releve de genoux|gainage|abdo/.test(n)) return 'abdos';
+  if(/developpe|pec |pec$|ecarte|pompe/.test(n)) return 'pecs';
+  if(/tirage|rowing|traction|lombaire/.test(n)) return 'dos';
+  if(/presse|squat|hack|leg |mollet|fente|abducteur|adducteur|cuisse|fessier|souleve/.test(n)) return 'jambes';
+  return 'autre';
+}
 function viewProgress(){
   var ws0=weekStart().getTime(), wk=0;
   S.sessions.forEach(function(se){ if(new Date(se.date).getTime()>=ws0) wk++; });
   var goal=num(S.perWeek)||3;
   function bar(pct,col){pct=Math.max(0,Math.min(100,pct));return '<div style="height:12px;border-radius:8px;background:var(--line,#2a2f3a);overflow:hidden;margin:10px 0 4px"><div style="height:100%;width:'+pct+'%;background:'+col+';border-radius:8px"></div></div>';}
-  var h=kcalCard();
-  /* 1. Poids */
-  var ws=allWeights(), tw=num(S.targetWeight);
-  if(ws.length){
-    var w0=ws[0].w, w1=ws[ws.length-1].w, d=w1-w0;
-    var col=Math.abs(d)<0.05?'var(--muted)':(d<0?'var(--good)':'var(--bad)');
-    h+='<div class="card"><div class="muted small">⚖️ Poids</div><div style="font-size:34px;font-weight:800;color:'+col+';margin-top:4px">'+(d>0?'+':'')+fmt(d)+' kg</div>'+
-       '<div class="small muted">depuis le début : '+fmt(w0)+' → <b style="color:var(--text)">'+fmt(w1)+' kg</b></div>';
-    if(tw&&w0>tw){
-      var pc=Math.round((w0-w1)/(w0-tw)*100);
-      h+=bar(pc,'var(--good)')+'<div class="small muted">Objectif '+fmt(tw)+' kg : '+(w1<=tw?'atteint 🎉':'il te reste <b style="color:var(--text)">'+fmt(w1-tw)+' kg</b> ('+Math.max(0,pc)+' % fait)')+'</div>';
+  var h='<div class="seg" style="margin-bottom:12px"><button class="'+(progTab==='muscu'?'on':'')+'" data-act="progTab" data-v="muscu" style="flex:1">🏋️ Ma muscu</button><button class="'+(progTab==='inbody'?'on':'')+'" data-act="progTab" data-v="inbody" style="flex:1">📊 InBody &amp; poids</button></div>';
+  if(progTab==='inbody'){
+    /* Poids */
+    var ws=allWeights(), tw=num(S.targetWeight);
+    if(ws.length){
+      var w0=ws[0].w, w1=ws[ws.length-1].w, d=w1-w0;
+      var col=Math.abs(d)<0.05?'var(--muted)':(d<0?'var(--good)':'var(--bad)');
+      h+='<div class="card"><div class="muted small">⚖️ Poids</div><div style="font-size:34px;font-weight:800;color:'+col+';margin-top:4px">'+(d>0?'+':'')+fmt(d)+' kg</div>'+
+         '<div class="small muted">depuis le début : '+fmt(w0)+' → <b style="color:var(--text)">'+fmt(w1)+' kg</b></div>';
+      if(tw&&w0>tw){
+        var pc=Math.round((w0-w1)/(w0-tw)*100);
+        h+=bar(pc,'var(--good)')+'<div class="small muted">Objectif '+fmt(tw)+' kg : '+(w1<=tw?'atteint 🎉':'il te reste <b style="color:var(--text)">'+fmt(w1-tw)+' kg</b> ('+Math.max(0,pc)+' % fait)')+'</div>';
+      }
+      h+='</div>';
+    } else {
+      h+='<div class="card empty">⚖️ Ajoute ton poids dans l’onglet Corps pour voir ton évolution ici.</div>';
     }
-    h+='</div>';
-  } else {
-    h+='<div class="card empty">⚖️ Ajoute ton poids dans l’onglet Corps pour voir ton évolution ici.</div>';
+    /* InBody */
+    var comp=S.comp.slice().sort(function(a,b){return a.date<b.date?-1:1;});
+    var fl=firstLast(comp,'fat'), ml=firstLast(comp,'mus'), al=firstLast(comp,'abd'), vl=firstLast(comp,'visc');
+    if(comp.length>1){
+      h+='<div class="grid3" style="grid-template-columns:1fr 1fr">'+deltaStat('Graisse (kg)',fl[0],fl[1],'fat')+deltaStat('Muscle (kg)',ml[0],ml[1],'mus')+'</div>';
+      if(al[0]!=null||vl[0]!=null) h+='<div class="grid3" style="grid-template-columns:1fr 1fr;margin-top:10px">'+deltaStat('Abdomen (cm)',al[0],al[1],'abd')+deltaStat('Graisse viscérale',vl[0],vl[1],'visc')+'</div>';
+      h+='<p class="small muted" style="margin:10px 2px">Évolution entre ton premier et ton dernier bilan InBody ('+comp.length+' bilans). Tous les détails sont dans l’onglet Corps.</p>';
+    } else {
+      h+='<div class="card empty">📊 Ajoute au moins 2 bilans InBody (Profil > Sauvegardes) pour voir ton évolution graisse / muscle.</div>';
+    }
+    return h;
   }
-  /* 2. Muscle & graisse (InBody) */
-  var comp=S.comp.slice().sort(function(a,b){return a.date<b.date?-1:1;});
-  var fl=firstLast(comp,'fat'), ml=firstLast(comp,'mus');
-  if(comp.length>1&&(fl[0]!=null||ml[0]!=null)){
-    h+='<div class="grid3" style="grid-template-columns:1fr 1fr">'+deltaStat('Graisse (kg)',fl[0],fl[1],'fat')+deltaStat('Muscle (kg)',ml[0],ml[1],'mus')+'</div>';
-  }
-  /* 3. Force globale */
-  var by={};
+  h+=kcalCard();
+  /* Force par exercice et par groupe musculaire */
+  var by={}, byR={};
   S.sessions.forEach(function(se){ se.logs.forEach(function(l){
-    var b=0; l.sets.forEach(function(x){var e=e1rm(x.w,x.r); if(e>b)b=e;});
-    if(b>0){ var k=norm(l.name); (by[k]=by[k]||[]).push(b); }
+    var k=norm(l.name), b=0, br=0, bw=0;
+    l.sets.forEach(function(x){var e=e1rm(x.w,x.r); if(e>b)b=e; var r=parseInt(x.r,10)||0; if(r>br)br=r; var w=num(x.w); if(w>bw)bw=w;});
+    if(b>0){ (by[k]=by[k]||{name:l.name,v:[],w:[]}); by[k].v.push(b); by[k].w.push(bw); }
+    else if(br>0 && BW[k]){ (byR[k]=byR[k]||{name:l.name,v:[]}); byR[k].v.push(br); }
   });});
-  var tot=0,n=0,up=0;
-  Object.keys(by).forEach(function(k){ var a=by[k]; if(a.length>=2){ var ch=(a[a.length-1]-a[0])/a[0]*100; tot+=ch; n++; if(ch>0.5)up++; } });
+  var G={jambes:{l:'🦵 Jambes',a:[]},pecs:{l:'💪 Pectoraux',a:[]},dos:{l:'🧗 Dos',a:[]},epaules:{l:'🏋️ Épaules',a:[]},bras:{l:'💪 Bras',a:[]},abdos:{l:'🔥 Abdos',a:[]}};
+  var tot=0,n=0,up=0, list=[];
+  function addEx(o,g){ var a=o.v; if(a.length<2) return; var ch=(a[a.length-1]-a[0])/a[0]*100; tot+=ch; n++; if(ch>0.5) up++; if(G[g]) G[g].a.push(ch); list.push({name:o.name,ch:ch,o:o}); }
+  Object.keys(by).forEach(function(k){ addEx(by[k],grpOf(by[k].name)); });
+  Object.keys(byR).forEach(function(k){ addEx(byR[k],grpOf(byR[k].name)); });
   if(n){
     var av=Math.round(tot/n), c2=av>0?'var(--good)':(av<0?'var(--bad)':'var(--muted)');
-    h+='<div class="card"><div class="muted small">💪 Force</div><div style="font-size:34px;font-weight:800;color:'+c2+';margin-top:4px">'+(av>0?'+':'')+av+' %</div>'+
-       '<div class="small muted">de charges en plus depuis ta première séance · <b style="color:var(--text)">'+up+' exercice'+(up>1?'s':'')+' sur '+n+'</b> en progrès</div></div>';
+    h+='<div class="card"><div class="muted small">💪 Force globale</div><div style="font-size:34px;font-weight:800;color:'+c2+';margin-top:4px">'+(av>0?'+':'')+av+' %</div>'+
+       '<div class="small muted">depuis ta première séance · <b style="color:var(--text)">'+up+' exercice'+(up>1?'s':'')+' sur '+n+'</b> en progrès</div></div>';
+    h+='<div class="card"><div class="muted small">🎯 Où tu progresses</div>';
+    Object.keys(G).forEach(function(g){
+      var a=G[g].a;
+      if(!a.length){ h+='<div class="row between" style="padding:9px 0;border-top:1px solid var(--line,#e5e7eb)"><span>'+G[g].l+'</span><span class="small muted">pas encore assez de séances</span></div>'; return; }
+      var m=Math.round(a.reduce(function(x,y){return x+y;},0)/a.length), cc=m>0?'var(--good)':(m<0?'var(--bad)':'var(--muted)');
+      h+='<div class="row between" style="padding:9px 0;border-top:1px solid var(--line,#e5e7eb)"><span>'+G[g].l+'</span><b style="color:'+cc+'">'+(m>0?'+':'')+m+' %</b></div>';
+    });
+    h+='</div>';
+    list.sort(function(a,b){return b.ch-a.ch;});
+    var top=list.filter(function(x){return x.ch>0.5;}).slice(0,3);
+    if(top.length){
+      h+='<div class="card"><div class="muted small">🏆 Tes plus beaux progrès</div>';
+      top.forEach(function(x){
+        var o=x.o, txt=(o.w&&o.w.length&&o.w[o.w.length-1]>0)?fmt(o.w[0])+' → <b style="color:var(--text)">'+fmt(o.w[o.w.length-1])+' kg</b>':o.v[0]+' → <b style="color:var(--text)">'+o.v[o.v.length-1]+' reps</b>';
+        h+='<div class="row between" style="padding:9px 0;border-top:1px solid var(--line,#e5e7eb);gap:10px"><span style="min-width:0">'+esc(x.name)+'</span><span class="small muted" style="white-space:nowrap">'+txt+'</span></div>';
+      });
+      h+='</div>';
+    }
   } else {
-    h+='<div class="card"><div class="muted small">💪 Force</div><div class="small muted" style="margin-top:6px">Après quelques séances avec tes charges notées, ta progression apparaîtra ici.</div></div>';
+    h+='<div class="card"><div class="muted small">💪 Force</div><div class="small muted" style="margin-top:6px">Après quelques séances avec tes charges notées, ta progression par muscle apparaîtra ici.</div></div>';
   }
-  /* 4. Régularité */
+  /* Régularité */
   h+='<div class="card"><div class="muted small">📅 Régularité</div><div style="font-size:34px;font-weight:800;margin-top:4px">'+wk+' / '+goal+'</div>'+
      '<div class="small muted">séances cette semaine · '+S.sessions.length+' au total</div>'+bar(wk/goal*100,wk>=goal?'var(--good)':'var(--accent2)')+'</div>';
   return h;
@@ -1868,6 +1910,7 @@ document.addEventListener('click',function(ev){
   else if(a==='rest'){S.rest=parseInt(t.dataset.v,10);save();render();}
   else if(a==='restAdd'){ if(restEnd){restEnd+=30000;restTot=(restTot||60)+30;cancelBeep();scheduleBeep(Math.max(1,Math.ceil((restEnd-Date.now())/1000)));updateRest();} }
   else if(a==='restStop'){restEnd=0;cancelBeep();updateRest();}
+  else if(a==='progTab'){progTab=t.dataset.v||'muscu';render();}
   else if(a==='axOpen'){addExOpen=true;render();}
   else if(a==='axCancel'){addExOpen=false;render();}
   else if(a==='axOk'){
