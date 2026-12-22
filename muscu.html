@@ -1675,6 +1675,24 @@ function viewOnboard(){
   return h;
 }
 
+function histHtml(){
+  var L=S.sessions.slice().sort(function(a,b){return String(a.date)<String(b.date)?1:-1;});
+  if(!L.length) return '<div class="card empty">📖 Tes séances terminées apparaîtront ici, avec tous tes poids et tes reps.</div>';
+  var out='<p class="small muted" style="margin:0 2px 10px">'+L.length+' séance'+(L.length>1?'s':'')+' terminée'+(L.length>1?'s':'')+'. Touche une séance pour revoir ce que tu as fait.</p>';
+  L.forEach(function(se,ix){
+    var nm=(S.program[se.day]&&S.program[se.day].name)||se.day||'Séance';
+    var dt=new Date(se.date), dts=dt.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+    var rows=(se.logs||[]).map(function(l){
+      var sets=l.sets||[], parts=[], cur=null;
+      sets.forEach(function(x){ var w=num(x.w), r=parseInt(x.r,10)||0; if(!r) return;
+        if(cur&&cur.w===w){ cur.r.push(r); } else { cur={w:w,r:[r]}; parts.push(cur); } });
+      var txt=parts.map(function(p){ return (p.w>0?fmt(p.w)+' kg × ':'')+p.r.join(' · ')+(p.w>0?'':' reps'); }).join('<br>');
+      return '<div class="row between" style="padding:8px 0;border-top:1px solid var(--line,#e5e7eb);gap:10px;align-items:flex-start"><span style="min-width:0">'+esc(l.name)+'</span><span class="small b" style="text-align:right;white-space:nowrap">'+(txt||'—')+'</span></div>';
+    }).join('');
+    out+='<details class="sec" style="margin-top:8px"'+(ix===0?' open':'')+'><summary>'+esc(dts.charAt(0).toUpperCase()+dts.slice(1))+' · '+esc(nm)+(se.kcal?' · '+Math.round(se.kcal)+' kcal':'')+'</summary><div class="card" style="padding:4px 14px 8px">'+(rows||'<div class="small muted" style="padding:8px 0">Aucun exercice enregistré.</div>')+'</div></details>';
+  });
+  return out;
+}
 var progTab='muscu';
 function grpOf(name){
   var n=String(name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -1691,7 +1709,8 @@ function viewProgress(){
   S.sessions.forEach(function(se){ if(new Date(se.date).getTime()>=ws0) wk++; });
   var goal=num(S.perWeek)||3;
   function bar(pct,col){pct=Math.max(0,Math.min(100,pct));return '<div style="height:12px;border-radius:8px;background:var(--line,#2a2f3a);overflow:hidden;margin:10px 0 4px"><div style="height:100%;width:'+pct+'%;background:'+col+';border-radius:8px"></div></div>';}
-  var h='<div class="seg" style="margin-bottom:12px"><button class="'+(progTab==='muscu'?'on':'')+'" data-act="progTab" data-v="muscu" style="flex:1">🏋️ Ma muscu</button><button class="'+(progTab==='inbody'?'on':'')+'" data-act="progTab" data-v="inbody" style="flex:1">📊 InBody &amp; poids</button></div>';
+  var h='<div class="seg" style="margin-bottom:12px"><button class="'+(progTab==='muscu'?'on':'')+'" data-act="progTab" data-v="muscu" style="flex:1">🏋️ Muscu</button><button class="'+(progTab==='hist'?'on':'')+'" data-act="progTab" data-v="hist" style="flex:1">📖 Séances</button><button class="'+(progTab==='inbody'?'on':'')+'" data-act="progTab" data-v="inbody" style="flex:1">📊 InBody</button></div>';
+  if(progTab==='hist') return h+histHtml();
   if(progTab==='inbody'){
     /* Poids */
     var ws=allWeights(), tw=num(S.targetWeight);
@@ -1731,7 +1750,7 @@ function viewProgress(){
   });});
   var G={jambes:{l:'🦵 Jambes',a:[]},pecs:{l:'💪 Pectoraux',a:[]},dos:{l:'🧗 Dos',a:[]},epaules:{l:'🏋️ Épaules',a:[]},bras:{l:'💪 Bras',a:[]},abdos:{l:'🔥 Abdos',a:[]}};
   var tot=0,n=0,up=0, list=[];
-  function addEx(o,g){ var a=o.v; if(G[g]&&a.length>=3){ G[g].c=(G[g].c||0)+1; if(a[a.length-1]<=a[a.length-3]*1.005) G[g].st=(G[g].st||0)+1; } if(a.length<2) return; var ch=(a[a.length-1]-a[0])/a[0]*100; tot+=ch; n++; if(ch>0.5) up++; if(G[g]) G[g].a.push(ch); list.push({name:o.name,ch:ch,o:o}); }
+  function addEx(o,g){ var a=o.v; if(G[g]&&a.length>=4){ G[g].c=(G[g].c||0)+1; var n4=a.length; if(Math.max(a[n4-1],a[n4-2])<=Math.max(a[n4-3],a[n4-4])*1.005) G[g].st=(G[g].st||0)+1; } if(a.length<2) return; var ch=(a[a.length-1]-a[0])/a[0]*100; tot+=ch; n++; if(ch>0.5) up++; if(G[g]) G[g].a.push(ch); list.push({name:o.name,ch:ch,o:o}); }
   Object.keys(by).forEach(function(k){ addEx(by[k],grpOf(by[k].name)); });
   Object.keys(byR).forEach(function(k){ addEx(byR[k],grpOf(byR[k].name)); });
   if(n){
@@ -1747,7 +1766,7 @@ function viewProgress(){
       var relance=(G[g].c&&G[g].st&&G[g].st*2>=G[g].c); if(relance) rel.push(G[g].l.replace(/^\S+\s/,''));
       h+='<div class="row between" style="padding:9px 0;border-top:1px solid var(--line,#e5e7eb)"><span>'+G[g].l+(relance?' <span class="pill">⏸ à relancer</span>':'')+'</span><b style="color:'+cc+'">'+(m>0?'+':'')+m+' %</b></div>';
     });
-    if(rel.length) h+='<div class="small" style="margin-top:10px;padding:10px;border-radius:10px;background:var(--line,#eef0f3)">💡 <b>À relancer : '+rel.join(', ')+'</b>. Ces muscles n’ont pas progressé sur les 3 dernières séances. Essaie 1 rep de plus sur chaque série, repose-toi 2 minutes entre les séries et dors bien. Ne change pas d’exercice trop vite.</div>';
+    if(rel.length) h+='<div class="small" style="margin-top:10px;padding:10px;border-radius:10px;background:var(--line,#eef0f3)">💡 <b>À relancer : '+rel.join(', ')+'</b>. Ces muscles n’ont pas progressé ces dernières séances (même poids et mêmes reps). Essaie 1 rep de plus sur chaque série, repose-toi 2 minutes entre les séries et dors bien. Ne change pas d’exercice trop vite.</div>';
     else h+='<p class="small muted" style="margin:10px 0 0">Les muscles progressent à des vitesses différentes : c’est normal, les jambes montent plus vite que les bras.</p>';
     h+='</div>';
     list.sort(function(a,b){return b.ch-a.ch;});
