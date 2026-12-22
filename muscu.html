@@ -1731,20 +1731,24 @@ function viewProgress(){
   });});
   var G={jambes:{l:'🦵 Jambes',a:[]},pecs:{l:'💪 Pectoraux',a:[]},dos:{l:'🧗 Dos',a:[]},epaules:{l:'🏋️ Épaules',a:[]},bras:{l:'💪 Bras',a:[]},abdos:{l:'🔥 Abdos',a:[]}};
   var tot=0,n=0,up=0, list=[];
-  function addEx(o,g){ var a=o.v; if(a.length<2) return; var ch=(a[a.length-1]-a[0])/a[0]*100; tot+=ch; n++; if(ch>0.5) up++; if(G[g]) G[g].a.push(ch); list.push({name:o.name,ch:ch,o:o}); }
+  function addEx(o,g){ var a=o.v; if(G[g]&&a.length>=3){ G[g].c=(G[g].c||0)+1; if(a[a.length-1]<=a[a.length-3]*1.005) G[g].st=(G[g].st||0)+1; } if(a.length<2) return; var ch=(a[a.length-1]-a[0])/a[0]*100; tot+=ch; n++; if(ch>0.5) up++; if(G[g]) G[g].a.push(ch); list.push({name:o.name,ch:ch,o:o}); }
   Object.keys(by).forEach(function(k){ addEx(by[k],grpOf(by[k].name)); });
   Object.keys(byR).forEach(function(k){ addEx(byR[k],grpOf(byR[k].name)); });
   if(n){
     var av=Math.round(tot/n), c2=av>0?'var(--good)':(av<0?'var(--bad)':'var(--muted)');
     h+='<div class="card"><div class="muted small">💪 Force globale</div><div style="font-size:34px;font-weight:800;color:'+c2+';margin-top:4px">'+(av>0?'+':'')+av+' %</div>'+
        '<div class="small muted">depuis ta première séance · <b style="color:var(--text)">'+up+' exercice'+(up>1?'s':'')+' sur '+n+'</b> en progrès</div></div>';
+    var rel=[];
     h+='<div class="card"><div class="muted small">🎯 Où tu progresses</div>';
     Object.keys(G).forEach(function(g){
       var a=G[g].a;
       if(!a.length){ h+='<div class="row between" style="padding:9px 0;border-top:1px solid var(--line,#e5e7eb)"><span>'+G[g].l+'</span><span class="small muted">pas encore assez de séances</span></div>'; return; }
       var m=Math.round(a.reduce(function(x,y){return x+y;},0)/a.length), cc=m>0?'var(--good)':(m<0?'var(--bad)':'var(--muted)');
-      h+='<div class="row between" style="padding:9px 0;border-top:1px solid var(--line,#e5e7eb)"><span>'+G[g].l+'</span><b style="color:'+cc+'">'+(m>0?'+':'')+m+' %</b></div>';
+      var relance=(G[g].c&&G[g].st&&G[g].st*2>=G[g].c); if(relance) rel.push(G[g].l.replace(/^\S+\s/,''));
+      h+='<div class="row between" style="padding:9px 0;border-top:1px solid var(--line,#e5e7eb)"><span>'+G[g].l+(relance?' <span class="pill">⏸ à relancer</span>':'')+'</span><b style="color:'+cc+'">'+(m>0?'+':'')+m+' %</b></div>';
     });
+    if(rel.length) h+='<div class="small" style="margin-top:10px;padding:10px;border-radius:10px;background:var(--line,#eef0f3)">💡 <b>À relancer : '+rel.join(', ')+'</b>. Ces muscles n’ont pas progressé sur les 3 dernières séances. Essaie 1 rep de plus sur chaque série, repose-toi 2 minutes entre les séries et dors bien. Ne change pas d’exercice trop vite.</div>';
+    else h+='<p class="small muted" style="margin:10px 0 0">Les muscles progressent à des vitesses différentes : c’est normal, les jambes montent plus vite que les bras.</p>';
     h+='</div>';
     list.sort(function(a,b){return b.ch-a.ch;});
     var top=list.filter(function(x){return x.ch>0.5;}).slice(0,3);
