@@ -1172,6 +1172,40 @@ function addExPanel(){
     '<label style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" id="axKeep" style="width:auto;min-height:0"> <span class="small">Le garder aussi dans cette séance pour la suite</span></label>'+
     '<div class="row" style="margin-top:10px;gap:8px"><button class="sm primary" data-act="axOk">Ajouter</button><button class="sm ghost" data-act="axCancel">Annuler</button></div></div>';
 }
+var GLAB={jambes:'Jambes',pecs:'Pectoraux',dos:'Dos',epaules:'Épaules',bras:'Bras',abdos:'Abdos'};
+function relanceGroups(){
+  var by={}, G={}, out={};
+  S.sessions.forEach(function(se){ (se.logs||[]).forEach(function(l){
+    var k=norm(l.name), b=0, br=0;
+    (l.sets||[]).forEach(function(x){var e=e1rm(x.w,x.r); if(e>b)b=e; var r=parseInt(x.r,10)||0; if(r>br)br=r;});
+    var v=b>0?b:((br>0&&BW[k])?br:0);
+    if(v>0){ (by[k]=by[k]||{name:l.name,v:[]}).v.push(v); }
+  });});
+  Object.keys(by).forEach(function(k){ var o=by[k], g=grpOf(o.name), a=o.v, n4=a.length; if(g==='autre'||n4<4) return;
+    G[g]=G[g]||{c:0,st:0}; G[g].c++; if(Math.max(a[n4-1],a[n4-2])<=Math.max(a[n4-3],a[n4-4])*1.005) G[g].st++; });
+  Object.keys(G).forEach(function(g){ if(G[g].st&&G[g].st*2>=G[g].c) out[g]=true; });
+  return out;
+}
+function relTried(g){
+  var L=S.sessions.filter(function(se){ return (se.logs||[]).some(function(l){return grpOf(l.name)===g;}); }).slice(-2);
+  return L.length===2 && L.every(function(se){ return (se.relG||[]).indexOf(g)>=0; });
+}
+function relIdx(d,g){
+  var f=-1; d.ex.forEach(function(e,i){ if(f<0 && grpOf(e.name)===g && !BW[norm(e.name)]) f=i; });
+  return f;
+}
+function relCard(d){
+  if(d.calib||d.deload||d.soft||d.day==='SHORT') return '';
+  var R=relanceGroups(), h=''; d.rel=d.rel||{};
+  Object.keys(R).forEach(function(g){
+    var i=relIdx(d,g); if(i<0||d.rel[g]==='no') return;
+    var nm=esc(d.ex[i].name), lb=GLAB[g]||g;
+    if(d.rel[g]==='yes') h+='<div class="card small" style="border-color:var(--good)">✅ <b>'+lb+'</b> : 1 série en plus sur <b>'+nm+'</b>. Garde le même poids et fais de ton mieux.</div>';
+    else if(relTried(g)) h+='<div class="card" style="border-color:var(--accent2)"><div class="b">⏸ '+lb+' : toujours bloqué</div><p class="small" style="margin:6px 0 8px">Tu as déjà ajouté 1 série 2 fois sans effet. Ne rajoute pas encore : dors bien, mange assez, et si ça dure change d’exercice (bouton « Pas cette machine »).</p><button class="sm" data-act="relNo" data-g="'+g+'">OK</button></div>';
+    else h+='<div class="card" style="border-color:var(--accent2)"><div class="b">⏸ '+lb+' à relancer</div><p class="small" style="margin:6px 0 8px">Ce muscle n’a pas progressé ces dernières séances. Ajouter <b>1 série</b> sur <b>'+nm+'</b> aujourd’hui ?</p><div class="row" style="gap:8px"><button class="sm primary" data-act="relAdd" data-g="'+g+'">Oui, ajouter</button><button class="sm ghost" data-act="relNo" data-g="'+g+'">Non merci</button></div></div>';
+  });
+  return h;
+}
 function viewDraft(){
   var d=S.draft, p=S.program[d.day]||{name:d.day,note:''};
   if(!d.tm){d.tm={min:S.cardioMin||30,kcal:'',type:S.tm.type||'tapis'};d.gym='';}
@@ -1179,6 +1213,7 @@ function viewDraft(){
         (d.calib?'<p class="small" style="margin:6px 0 0">🔎 On trouve tes charges : pas de performance à viser.</p>':(d.soft?'<p class="small" style="margin:6px 0 0">🌱 Semaine 1 : 2 séries, charges légères.</p>':(d.deload?'<p class="small" style="margin:6px 0 0">🌱 Semaine allégée : une série en moins, charges à −10 %. Récupère bien.</p>':'')))+'</div>';
   var inj=(S.profile.injuries||'').trim();
   if(inj) h+='<div class="card small" style="border-color:var(--bad)">⚠️ '+esc(inj)+'</div>';
+  h+=relCard(d);
   d.ex.forEach(function(e,i){
     var done=e.sets.filter(function(s){return s.done;}).length, testDone=e.sets[0]&&e.sets[0].done;
     h+='<div class="card'+(done>0&&done===e.sets.length?' okc':'')+'"><div class="row between"><span class="exh"><span class="ei">'+eIc(e.name)+'</span><span class="en">'+esc(e.name)+'</span></span><span class="pill">'+esc(e.target)+'</span></div>'+(stackOf(e.name)?'<p class="hint">🔩 '+(/squat/i.test(e.name)?'Haltère (un seul, tenu à deux mains) : ':(/lat\u00e9rales/i.test(e.name)?'Haltères (un par main) : ':'Crans de la machine : '))+stackTxt(e.name)+'. Prends le plus proche.</p>':'');
@@ -1918,7 +1953,7 @@ function finishSession(){
   var tt=d.tm?totals(d):{wt:curWeight()||100,g:0,t:0,total:0};
   var vol=0, pvol=0; logs.forEach(function(l){l.sets.forEach(function(x){vol+=x.w*x.r;});});
   for(var qi=S.sessions.length-1;qi>=0;qi--){ if(S.sessions[qi].day===d.day){ S.sessions[qi].logs.forEach(function(l){l.sets.forEach(function(x){pvol+=x.w*x.r;});}); break; } }
-  S.sessions.push({id:uid(),date:d.start,day:d.day,logs:logs,kcal:tt.total,kcalGym:tt.g,kcalTm:tt.t,cardio:d.tm?d.tm.type:'tapis',prs:prs});
+  S.sessions.push({id:uid(),date:d.start,day:d.day,logs:logs,kcal:tt.total,kcalGym:tt.g,kcalTm:tt.t,cardio:d.tm?d.tm.type:'tapis',prs:prs,relG:(d.relG||[])});
   try{ Object.keys(S.over||{}).forEach(function(k9){ if(k9>=todayK) delete S.over[k9]; }); reflowDates([todayK]); }catch(e){}
   if(d.tm){S.tm.type=d.tm.type||'tapis';}
   var celeb=maybeFinishCalib(), cn='';
@@ -1945,6 +1980,8 @@ document.addEventListener('click',function(ev){
   else if(a==='kgSet'){S.kcalGoal=+t.dataset.v||0;save();render();toast('Objectif enregistré 🎯');}
   else if(a==='kgAdj'){var dd5=+t.dataset.d; S.kcalGoal=dd5===0?0:Math.max(500,(num(S.kcalGoal)||0)+dd5); save(); render();}
   else if(a==='progTab'){progTab=t.dataset.v||'muscu';render();}
+  else if(a==='relAdd'){ var g8=t.dataset.g, i8=relIdx(S.draft,g8); if(i8>=0){ var E8=S.draft.ex[i8], l8=E8.sets[E8.sets.length-1]; E8.sets.push({w:l8?l8.w:'',r:'',done:false}); S.draft.rel=S.draft.rel||{}; S.draft.rel[g8]='yes'; S.draft.relG=(S.draft.relG||[]); if(S.draft.relG.indexOf(g8)<0) S.draft.relG.push(g8); save(); render(); toast('+1 série ajoutée'); } }
+  else if(a==='relNo'){ S.draft.rel=S.draft.rel||{}; S.draft.rel[t.dataset.g]='no'; save(); render(); }
   else if(a==='axOpen'){addExOpen=true;render();}
   else if(a==='axCancel'){addExOpen=false;render();}
   else if(a==='axOk'){
