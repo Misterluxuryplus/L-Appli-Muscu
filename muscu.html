@@ -1130,16 +1130,18 @@ function adjW(e){
   e.sets.forEach(function(s){var r=parseInt(s.r,10); if(s.done&&r>0) last=s;});
   if(!last||!mn) return null;
   var r=parseInt(last.r,10), w=num(last.w), f=1, m;
-  if(r>mx){f=r>=mx+4?1.15:1.075; m='💪 Trop léger ('+r+' reps).';}
-  else if(r<mn){f=r<=mn-3?0.85:0.925; m='⚠️ Trop lourd ('+r+' reps).';}
+  /* coach simple : jamais de changement de charge en cours de séance, on progresse d'une séance à l'autre */
+  if(r>mx){ m='🔥 Objectif dépassé ('+r+' reps).'; }
+  else if(r<mn){ m='💪 Garde ce poids : finis tes séries et vise plus de reps la prochaine fois.'; }
   else m='✅ Bonne charge !';
   if(!w) return {w:null,m:m};
   var nw=Math.max(2.5,Math.round(w*f/2.5)*2.5);
   if(stackOf(e.name)){ nw=snapW(e.name,w*f); if(f>1&&nw<=w) nw=nextUp(e.name,w); if(f<1&&nw>=w) nw=nextDown(e.name,w); }
   var dk=(PLATE[norm(e.name)]&&nw>0)?' Disques : '+platesTxt(nw)+'.':'';
-  return {w:nw,f:f,m:m+(f===1?' Garde '+fmt(nw)+' kg.':' Prends '+fmt(nw)+' kg pour la série suivante.')+(f===1?'':dk)};
+  return {w:nw,f:f,m:m+(/Garde/.test(m)?'':' Garde '+fmt(nw)+' kg.')};
 }
 function firstTip(e){var a=adjW(e);return a?'<p class="tip">'+a.m+'</p>':'';}
+function restSeries(name){ var b=S.rest1||60; return /développé|presse|squat|hack|tirage|rowing|soulevé|fentes/i.test(name)?Math.max(b,120):b; }
 function tipHtml(e){
   if(BW[norm(e.name)]){
     var rgw=String(e.target).match(/×\s*(\d+)(?:-(\d+))?/)||[], mxw=+rgw[2]||+rgw[1]||0, lw=null;
@@ -1150,7 +1152,7 @@ function tipHtml(e){
   var rg=String(e.target).match(/×\s*(\d+)(?:-(\d+))?/)||[], mn=+rg[1]||0, mx=+rg[2]||mn, last=null;
   e.sets.forEach(function(s){var r=parseInt(s.r,10); if(s.done&&r>0) last=r;});
   if(last==null||!mn) return '';
-  var t = last>mx ? '💪 Trop léger : monte d’un cran.' : last===mx ? '🔥 Haut de la fourchette : monte d’un cran si c’était facile.' : last>=mn ? '✅ Bonne charge.' : '⚠️ Trop lourd : baisse d’un cran.';
+  var t = last>mx ? '🔥 Objectif dépassé : tu monteras à la prochaine séance.' : last===mx ? '🔥 Objectif atteint sur cette série.' : last>=mn ? '✅ Bonne charge.' : '💪 Garde ce poids et finis tes séries : vise plus de reps la prochaine fois.';
   return '<p class="tip">'+t+'</p>';
 }
 var addExOpen=false;
@@ -1942,7 +1944,11 @@ document.addEventListener('click',function(ev){
     save(); render();
     if(s.done){
       if(allDone){ startRest(S.rest2||120,lastEx?'Récup avant le cardio':'Repos entre exercices'); }
-      else startRest(S.rest1||60,'Repos entre séries');
+      else {
+        var r0=parseInt(E2.sets[0].r,10), r1=parseInt(s.r,10), big=restSeries(E2.name)>(S.rest1||60);
+        if(big&&r0>0&&r1>0&&j>0&&r1<=r0-3) startRest(Math.max(restSeries(E2.name),180),'Repos prolongé (3 min) : tes reps baissent');
+        else startRest(restSeries(E2.name),'Repos entre séries');
+      }
     }
   }
   else if(a==='progAdd'){S.program[t.dataset.day].ex.push(ex('Nouvel exercice',3,'8-12'));save();render();}
