@@ -293,6 +293,15 @@ function ensureSeed(){
     }catch(e){}
     S.progV=12; changed=true;
   }
+  if((S.progV||0)<13){
+    /* nouveau décalage simple : on efface les anciens décalages en cascade (à venir, et séances « fantômes » passées) */
+    try{ var t13=ymd(new Date()), dn13={};
+      (S.sessions||[]).forEach(function(se){ dn13[ymd(new Date(se.date))]=1; });
+      ['fix','pin','over'].forEach(function(n){ var o=S[n]||{}; Object.keys(o).forEach(function(k9){ if(k9>=t13 || (n==='fix'&&o[k9])) delete o[k9]; }); });
+      var mv13=S.moves||{}; Object.keys(mv13).forEach(function(k9){ if(k9>=t13||(mv13[k9]&&mv13[k9]>=t13)) delete mv13[k9]; });
+    }catch(e){}
+    S.progV=13; changed=true;
+  }
 
   if(!S.plan||!S.plan.start){ S.plan=Object.assign({weeks:8,days:[0,2,4]},S.plan||{}); S.plan.start=ymd(new Date()); changed=true; }
   if(S.seeded) return changed;
@@ -1332,17 +1341,24 @@ function plannedMap(){
   /* Programme fixe par semaine : chaque semaine = les mêmes séances aux mêmes jours.
      Une séance déjà faite dans la semaine (n'importe quel jour) est cochée et ne revient pas. */
   var keys=progKeys(), tdy=ymd(new Date()), d=parseYmd(pl.start), end=addDays(d,(pl.weeks||8)*7);
-  var W={}, D={}, hasS={}, EXF={};
+  var W={}, D={}, hasS={}, EXF={}, EXD={};
   for(;d<end;d=addDays(d,1)){
     if((pl.days||[]).indexOf((d.getDay()+6)%7)>=0){ var wk0=ymd(weekStartOf(d)); (W[wk0]=W[wk0]||[]).push(ymd(d)); }
   }
   S.sessions.forEach(function(se){ var dd0=new Date(se.date), wk1=ymd(weekStartOf(dd0)); hasS[ymd(dd0)]=1; if(keys.indexOf(se.day)>=0) (D[wk1]=D[wk1]||[]).push(se.day); });
-  Object.keys(S.extras||{}).forEach(function(e0){ if(e0>=tdy && keys.indexOf(S.extras[e0])>=0){ var wk2=ymd(weekStartOf(parseYmd(e0))); (EXF[wk2]=EXF[wk2]||[]).push(S.extras[e0]); } });
+  Object.keys(S.extras||{}).forEach(function(e0){ if(e0>=tdy && keys.indexOf(S.extras[e0])>=0){ var wk2=ymd(weekStartOf(parseYmd(e0))); (EXF[wk2]=EXF[wk2]||[]).push(S.extras[e0]); (EXD[wk2]=EXD[wk2]||{})[e0]=1; } });
   Object.keys(W).forEach(function(wk){
     var slots=W[wk].slice().sort(), U=slots.map(function(x,ix){return keys[ix%keys.length];});
     (D[wk]||[]).concat(EXF[wk]||[]).forEach(function(k){ var ui=U.indexOf(k); if(ui>=0) U.splice(ui,1); });
-    var order=slots.filter(function(x){return x<tdy && !hasS[x];}).concat(slots.filter(function(x){return x>=tdy && !hasS[x];}));
-    order.forEach(function(x,ix){ if(ix<U.length) out[x]=U[ix]; });
+    var exd=EXD[wk]||{}, free=slots.filter(function(x){return !hasS[x] && !exd[x];});
+    var order=free.filter(function(x){return x<tdy;}).concat(free.filter(function(x){return x>=tdy;}));
+    if(!(EXF[wk]||[]).length){ order.forEach(function(x,ix){ if(ix<U.length) out[x]=U[ix]; }); }
+    else{
+      /* une séance a été déplacée dans cette semaine : les autres gardent leur jour habituel, seule la place libérée est remplie */
+      var R=U.slice(), used={};
+      free.forEach(function(x){ var ck=keys[slots.indexOf(x)%keys.length], ri=R.indexOf(ck); if(ri>=0){ out[x]=ck; R.splice(ri,1); used[x]=1; } });
+      order.forEach(function(x){ if(!used[x]&&R.length) out[x]=R.shift(); });
+    }
   });
   var mv=S.moves||{};
   Object.keys(mv).forEach(function(o){ if(out[o]){ var k=out[o]; delete out[o]; if(mv[o]) out[mv[o]]=k; } });
@@ -1399,44 +1415,24 @@ function moveSession(from,to){
   if(S.extras[from]){ var k=S.extras[from]; delete S.extras[from]; if(to) S.extras[to]=k; return; }
   if(o){ if(o===to) delete S.moves[o]; else S.moves[o]=to; } else S.moves[from]=to;
 }
-/* reporte une séance à une date : les suivantes sont décalées automatiquement, l'ordre du programme est conservé */
+/* déplace UNE séance au jour T : rien d'autre ne bouge (si T avait déjà une séance du programme, elle prend la place libre de la semaine) */
 function postponeSession(m,T){
-  var pm=plannedMap(), K=pm[m], today=ymd(new Date()), dn=doneByDate(), ex=S.extras||{};
+  var pm=plannedMap(), K=pm[m], dn=doneByDate(), ex=S.extras||{};
   if(!K) return null;
-  if(ex[m]){ moveSession(m,T); return T; }
-  S.fix=S.fix||{}; S.pin=S.pin||{};
-  var g0=0; while(((ex[T])||(dn[T]&&dn[T].length))&&g0<60){ T=ymd(addDays(parseYmd(T),1)); g0++; }
-  var fd=Object.keys(pm).filter(function(d){return d>=today&&d!==m&&!ex[d]&&!(dn[d]&&dn[d].length);}).sort();
-  var keys=fd.map(function(d){return pm[d];}), dates=fd.slice(), idx=0;
-  while(idx<dates.length&&dates[idx]<T) idx++;
-  if(dates[idx]!==T){ dates.splice(idx,0,T); keys.splice(idx,0,K); }
-  else{
-    keys.splice(idx,0,K);
-    var pl=S.plan, endD=ymd(addDays(parseYmd(pl.start),(pl.weeks||8)*7)), d=parseYmd(dates[dates.length-1]), g=0, ok=false;
-    for(;g<120;g++){ d=addDays(d,1); var dk=ymd(d); if(dk>=endD) break; if((pl.days||[]).indexOf((d.getDay()+6)%7)>=0&&!isTT(d)&&!ex[dk]&&!(dn[dk]&&dn[dk].length)&&!pm[dk]){ ok=true; break; } }
-    if(ok) dates.push(ymd(d)); else keys.pop();
-  }
-  var rm=null;
-  if(m<today){ var tT=parseYmd(T); for(var j=idx+1;j<dates.length;j++){ if(keys[j]===K&&(parseYmd(dates[j])-tT)/86400000<=3){ rm=dates[j]; dates.splice(j,1); keys.splice(j,1); break; } } }
-  var ti=dates.indexOf(T);
-  if(ti>=0){
-    var prev=T;
-    for(var j2=ti+1;j2<dates.length;j2++){
-      var dd0=parseYmd(dates[j2]), pp=parseYmd(prev);
-      if(Math.round((dd0-pp)/86400000)<2){
-        var nd=addDays(pp,2), gg=0, nk=ymd(nd);
-        while(gg<30&&(isTT(nd)||ex[nk]||(dn[nk]&&dn[nk].length)||S.pin[nk]||dates.slice(0,j2).indexOf(nk)>=0)){ nd=addDays(nd,1); nk=ymd(nd); gg++; }
-        dates[j2]=nk;
-      }
-      prev=dates[j2];
-    }
-  }
-  S.fix[m]='';
-  if(rm) S.fix[rm]='';
-  fd.forEach(function(d0){ if(dates.indexOf(d0)<0) S.fix[d0]=''; });
-  dates.forEach(function(d,i){ S.fix[d]=keys[i]; });
-  S.pin[T]=true;
+  var g0=0; while(((ex[T]&&T!==m)||(dn[T]&&dn[T].length))&&g0<60){ T=ymd(addDays(parseYmd(T),1)); g0++; }
+  if(T===m) return T;
+  S.extras=S.extras||{}; S.moves=S.moves||{};
+  if(ex[m]){ delete S.extras[m]; S.extras[T]=K; return T; }
+  if(ymd(weekStartOf(parseYmd(m)))!==ymd(weekStartOf(parseYmd(T)))) S.moves[m]='';   /* autre semaine : on retire la séance de son jour d'origine */
+  S.extras[T]=K;
   return T;
+}
+function snapPM(){ var o={}, m=plannedMap(); Object.keys(m).forEach(function(k){o[k]=m[k];}); return o; }
+function movedNote(before,from,to){
+  var af=plannedMap(), n=0, td=ymd(new Date());
+  var ks={}; Object.keys(before).concat(Object.keys(af)).forEach(function(k){ks[k]=1;});
+  Object.keys(ks).forEach(function(k){ if(k>=td && k!==to && (k!==from||af[k]) && before[k]!==af[k]) n++; });
+  return n?'Une autre séance de la semaine a changé de jour pour éviter un doublon : regarde le Planning.':'Rien d’autre n’a bougé.';
 }
 function isTT(d){ return (S.tt||[]).indexOf((d.getDay()+6)%7)>=0; }
 function nextNonTT(d0){ var d=d0, n=0; while(isTT(d)&&n<7){ d=addDays(d,1); n++; } return ymd(d); }
@@ -1962,7 +1958,7 @@ function finishSession(){
   var vol=0, pvol=0; logs.forEach(function(l){l.sets.forEach(function(x){vol+=x.w*x.r;});});
   for(var qi=S.sessions.length-1;qi>=0;qi--){ if(S.sessions[qi].day===d.day){ S.sessions[qi].logs.forEach(function(l){l.sets.forEach(function(x){pvol+=x.w*x.r;});}); break; } }
   S.sessions.push({id:uid(),date:d.start,day:d.day,logs:logs,kcal:tt.total,kcalGym:tt.g,kcalTm:tt.t,cardio:d.tm?d.tm.type:'tapis',prs:prs,relG:(d.relG||[])});
-  try{ Object.keys(S.over||{}).forEach(function(k9){ if(k9>=todayK) delete S.over[k9]; }); reflowDates([todayK]); }catch(e){}
+  try{ Object.keys(S.over||{}).forEach(function(k9){ if(k9>=todayK) delete S.over[k9]; }); }catch(e){}
   if(d.tm){S.tm.type=d.tm.type||'tapis';}
   var celeb=maybeFinishCalib(), cn='';
   if(celeb) cn='🎉 Toutes tes charges sont trouvées ! Ton programme de '+S.plan.weeks+' semaines démarre le '+fmtDate(S.plan.start);
@@ -2098,18 +2094,18 @@ document.addEventListener('click',function(ev){
   else if(a==='calAdd'){calAdd=t.dataset.date;calMove=null;render();}
   else if(a==='calAddCancel'){calAdd=null;render();}
   else if(a==='calAddOk'){
-    var ak=$('#calKey').value; S.extras[t.dataset.date]=ak; Object.keys(S.over||{}).forEach(function(k9){ if(k9>=t.dataset.date) delete S.over[k9]; }); var rf4=reflowDates([t.dataset.date]); calAdd=null; save(); render(); toast('Séance ajoutée ✅'+(rf4?' Planning réorganisé automatiquement.':' à la suite de ton programme'));
+    var ak=$('#calKey').value; S.extras[t.dataset.date]=ak; Object.keys(S.over||{}).forEach(function(k9){ if(k9>=t.dataset.date) delete S.over[k9]; }); calAdd=null; save(); render(); toast('Séance ajoutée ✅');
   }
-  else if(a==='calSkip'){moveSession(t.dataset.date,'');var rf2=reflowDates([t.dataset.date]);save();render();toast(rf2?'Séance retirée. Planning réorganisé automatiquement.':'Séance retirée du planning.');}
+  else if(a==='calSkip'){moveSession(t.dataset.date,'');save();render();toast('Séance retirée du planning. Rien d’autre n’a bougé.');}
   else if(a==='homeMove'){homeMove=t.dataset.date;render();}
   else if(a==='homeMoveCancel'){homeMove=null;render();}
   else if(a==='homeMoveOk'){
     var hd=$('#homeDate').value, hs=t.dataset.date;
     if(!hd||hd<ymd(new Date())){toast('Choisis un jour à partir d’aujourd’hui.');return;}
-    var hn=postponeSession(hs,hd), hr=reflowDates([hn]); homeMove=null; save(); render();
-    toast('Séance décalée au '+fmtDate(hn)+' ✅ Les suivantes sont décalées automatiquement.'+(hr?' Planning réorganisé.':''));
+    var pb1=snapPM(), hn=postponeSession(hs,hd); homeMove=null; save(); render();
+    toast('Séance décalée au '+fmtDate(hn)+' ✅ '+movedNote(pb1,hs,hn));
   }
-  else if(a==='missTom'||a==='skipToday'){var tn=postponeSession(t.dataset.date,autoDay(t.dataset.date));var rf3=reflowDates([tn]);save();render();toast('Séance décalée au '+fmtDate(tn)+' ✅ Les suivantes sont décalées automatiquement.'+(rf3?' Planning réorganisé.':''));}
+  else if(a==='missTom'||a==='skipToday'){var pb2=snapPM(), tn=postponeSession(t.dataset.date,autoDay(t.dataset.date));save();render();toast('Séance décalée au '+fmtDate(tn)+' ✅ '+movedNote(pb2,t.dataset.date,tn));}
   else if(a==='obdays'){var nn=+t.dataset.n;S.plan.days=DAYMAP[nn]||DAYMAP[3];S.perWeek=nn;S.moves={};S.over={};S.fix={};S.pin={};save();render();}
   else if(a==='obNext'){obStep=Math.min(3,obStep+1);render();window.scrollTo(0,0);}
   else if(a==='obPrev'){obStep=Math.max(0,obStep-1);render();window.scrollTo(0,0);}
@@ -2149,9 +2145,9 @@ document.addEventListener('click',function(ev){
     var fromD=calMove, rf1, tdy=ymd(new Date());
     if(nd<tdy){
       if(pm[nd]&&nd!==calMove){toast('Une autre séance est déjà prévue ce jour-là.');return;}
-      moveSession(calMove,nd); rf1=reflowDates([nd,fromD]);
-    } else { var nd2=postponeSession(calMove,nd); rf1=reflowDates([nd2,fromD]); nd=nd2; }
-    calMove=null; save(); render(); toast('Séance décalée au '+fmtDate(nd)+' ✅ Les suivantes sont décalées automatiquement.'+(rf1?' Planning réorganisé.':''));
+      moveSession(calMove,nd); rf1='Rien d’autre n’a bougé.';
+    } else { var pb3=snapPM(), nd2=postponeSession(calMove,nd); rf1=movedNote(pb3,fromD,nd2); nd=nd2; }
+    calMove=null; save(); render(); toast('Séance décalée au '+fmtDate(nd)+' ✅ '+rf1);
   }
   else if(a==='ttday'){
     var di2=+t.dataset.d, tt=S.tt||[], ix2=tt.indexOf(di2);
