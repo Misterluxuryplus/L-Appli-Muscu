@@ -329,6 +329,7 @@ function clFind(tok){
 }
 function clSync(){
   var c=clGet(); if(!c||!c.token||!c.gid) return;
+  if(c.hold){ clMsg='Une sauvegarde GitHub plus complète existe : appuie sur « Restaurer depuis GitHub » (rien n’est écrasé).'; clRefresh(); return; }
   if(c.last>0&&!(S.sessions&&S.sessions.length)){ clMsg='Tes données locales sont vides : la sauvegarde GitHub est protégée. Appuie sur « Restaurer depuis GitHub ».'; clRefresh(); return; }
   clearTimeout(clTimer);
   clTimer=setTimeout(function(){
@@ -352,8 +353,15 @@ function clSetup(tok){
     return fetch('https://api.github.com/gists',{method:'POST',headers:clHead(tok),body:JSON.stringify({description:CL_DESC,public:false,files:clFiles()})}).then(function(r){ if(!r.ok) throw (r.status===401?'auth':'net'); return r.json(); }).then(function(g){return g.id;});
   }).then(function(gid){
     var emptyLocal=!(S.sessions&&S.sessions.length);
-    clSet({token:tok,gid:gid,last:(existing&&emptyLocal)?1:0}); clMsg=''; clSync(); render();
-    toast(existing&&emptyLocal?'Sauvegarde trouvée sur GitHub : appuie sur « Restaurer depuis GitHub ».':'Sauvegarde automatique activée ✅');
+    function fin(hold){
+      clSet({token:tok,gid:gid,last:(existing&&emptyLocal)?1:0,hold:hold?1:0}); clMsg=hold?'Une sauvegarde GitHub plus complète existe : appuie sur « Restaurer depuis GitHub » (rien n’est écrasé).':''; if(!hold) clSync(); render();
+      toast(hold?'Sauvegarde plus complète trouvée : appuie sur « Restaurer depuis GitHub ».':(existing&&emptyLocal?'Sauvegarde trouvée sur GitHub : appuie sur « Restaurer depuis GitHub ».':'Sauvegarde automatique activée ✅'));
+    }
+    if(!existing||emptyLocal){ fin(false); return; }
+    return fetch('https://api.github.com/gists/'+gid,{headers:clHead(tok)}).then(function(r){ if(!r.ok) throw 'net'; return r.json(); }).then(function(g){
+      var n=0; try{ var f=g.files['muscu-seances.json']; n=JSON.parse(f.content).sessions.length; }catch(e){}
+      fin(n>(S.sessions||[]).length);
+    });
   },function(e){ toast(e==='auth'?'Code GitHub refusé : vérifie-le (case « gist » cochée).':'Pas de connexion à GitHub. Réessaie.'); });
 }
 function clAddComp(rows){
